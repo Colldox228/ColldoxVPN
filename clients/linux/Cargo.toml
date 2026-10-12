@@ -21,3 +21,4 @@ serde_json.workspace = true
 rand.workspace = true
 boringtun.workspace = true
 ipnet.workspace = true
+tun-rs.workspace = true

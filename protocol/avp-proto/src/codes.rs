@@ -111,18 +111,30 @@ mod tests {
     fn roundtrip_all_known() {
         for v in 0u16..=0x0012 {
             let c = ErrorCode::from_u16(v);
-            assert!(!matches!(c, ErrorCode::Unknown(_)), "0x{v:04x} must be known");
+            assert!(
+                !matches!(c, ErrorCode::Unknown(_)),
+                "0x{v:04x} must be known"
+            );
             assert_eq!(c.to_u16(), v);
         }
         assert_eq!(ErrorCode::from_u16(0x7777), ErrorCode::Unknown(0x7777));
-        assert_eq!(ErrorCode::Unknown(0x7777).retry_class(), RetryClass::Transient);
+        assert_eq!(
+            ErrorCode::Unknown(0x7777).retry_class(),
+            RetryClass::Transient
+        );
     }
 
     #[test]
     fn permanent_errors_stop_retry_loops() {
-        assert_eq!(ErrorCode::DeviceRevoked.retry_class(), RetryClass::Permanent);
+        assert_eq!(
+            ErrorCode::DeviceRevoked.retry_class(),
+            RetryClass::Permanent
+        );
         assert_eq!(ErrorCode::AuthFailed.retry_class(), RetryClass::Permanent);
-        assert_eq!(ErrorCode::UnsupportedRevision.retry_class(), RetryClass::Permanent);
+        assert_eq!(
+            ErrorCode::UnsupportedRevision.retry_class(),
+            RetryClass::Permanent
+        );
         assert_eq!(ErrorCode::ServerFull.retry_class(), RetryClass::Transient);
     }
 }

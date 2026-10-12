@@ -69,19 +69,26 @@ pub enum IdentityError {
 
 /// RFC 8410 PKCS#8 v1 prefix for an Ed25519 private key; followed by the
 /// 32-byte seed.
-const ED25519_PKCS8_PREFIX: [u8; 16] =
-    [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+const ED25519_PKCS8_PREFIX: [u8; 16] = [
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+];
 
 /// RFC 8410 SubjectPublicKeyInfo prefix for Ed25519; followed by the 32-byte key.
-const ED25519_SPKI_PREFIX: [u8; 12] =
-    [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+const ED25519_SPKI_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
 
 /// Pin of an Ed25519 public key (no certificate needed).
 pub fn ed25519_pin(public_key: &[u8; 32]) -> KeyPin {
     let mut spki = Vec::with_capacity(44);
     spki.extend_from_slice(&ED25519_SPKI_PREFIX);
     spki.extend_from_slice(public_key);
-    KeyPin(digest::digest(&digest::SHA256, &spki).as_ref().try_into().unwrap())
+    KeyPin(
+        digest::digest(&digest::SHA256, &spki)
+            .as_ref()
+            .try_into()
+            .unwrap(),
+    )
 }
 
 /// Pin of the public key inside a DER certificate.
@@ -92,7 +99,12 @@ pub fn cert_pin(cert: &CertificateDer<'_>) -> Result<KeyPin, IdentityError> {
         return Err(IdentityError::BadCertificate);
     }
     let spki = parsed.tbs_certificate.subject_pki.raw;
-    Ok(KeyPin(digest::digest(&digest::SHA256, spki).as_ref().try_into().unwrap()))
+    Ok(KeyPin(
+        digest::digest(&digest::SHA256, spki)
+            .as_ref()
+            .try_into()
+            .unwrap(),
+    ))
 }
 
 /// An Ed25519 key with its self-signed certificate, ready for rustls.
@@ -129,8 +141,14 @@ impl Identity {
             .map_err(|_| IdentityError::Key("unexpected public key size".into()))?;
         let params = CertificateParams::new(vec![common_name.to_string()])
             .map_err(|e| IdentityError::Cert(e.to_string()))?;
-        let cert = params.self_signed(&key_pair).map_err(|e| IdentityError::Cert(e.to_string()))?;
-        Ok(Identity { seed: Zeroizing::new(*seed), public_key, cert: cert.der().clone() })
+        let cert = params
+            .self_signed(&key_pair)
+            .map_err(|e| IdentityError::Cert(e.to_string()))?;
+        Ok(Identity {
+            seed: Zeroizing::new(*seed),
+            public_key,
+            cert: cert.der().clone(),
+        })
     }
 
     pub fn public_key(&self) -> [u8; 32] {
@@ -157,7 +175,9 @@ impl Identity {
 
 impl fmt::Debug for Identity {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Identity").field("pin", &self.pin()).finish_non_exhaustive()
+        f.debug_struct("Identity")
+            .field("pin", &self.pin())
+            .finish_non_exhaustive()
     }
 }
 

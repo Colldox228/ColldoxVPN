@@ -6,6 +6,8 @@ members = [
     "common/aether-common",
     "common/netadapt",
     "clients/linux",
+    "server",
+    "control-plane",
 ]
 # Built separately with cargo-ndk / cargo-fuzz (different targets/toolchains).
 exclude = ["protocol/fuzz", "clients/android-native"]
@@ -54,6 +56,9 @@ libc = "0.2"
 socket2 = "0.6"
 futures = "0.3"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+http-body-util = "0.1"
 tower = { version = "0.5", features = ["limit", "timeout"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 qrcode = { version = "0.14", default-features = false }

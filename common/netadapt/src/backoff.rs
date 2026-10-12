@@ -16,7 +16,12 @@ pub struct BackoffPolicy {
 
 impl Default for BackoffPolicy {
     fn default() -> Self {
-        Self { base_ms: 500, cap_ms: 30_000, max_attempts: 12, max_elapsed_ms: 5 * 60_000 }
+        Self {
+            base_ms: 500,
+            cap_ms: 30_000,
+            max_attempts: 12,
+            max_elapsed_ms: 5 * 60_000,
+        }
     }
 }
 
@@ -32,7 +37,11 @@ pub struct Backoff {
 
 impl Backoff {
     pub fn new(policy: BackoffPolicy) -> Self {
-        Self { policy, attempt: 0, elapsed_ms: 0 }
+        Self {
+            policy,
+            attempt: 0,
+            elapsed_ms: 0,
+        }
     }
 
     /// Upper bound of the n-th delay (for tests and UIs).
@@ -45,7 +54,8 @@ impl Backoff {
     /// is supplied by the caller (testable, no RNG dependency).
     /// `retry_after_ms` from the server is honoured as a lower bound.
     pub fn next_delay(&mut self, rand01: f64, retry_after_ms: Option<u64>) -> Option<Duration> {
-        if self.attempt >= self.policy.max_attempts || self.elapsed_ms >= self.policy.max_elapsed_ms {
+        if self.attempt >= self.policy.max_attempts || self.elapsed_ms >= self.policy.max_elapsed_ms
+        {
             return None;
         }
         let c = Self::ceiling_ms(&self.policy, self.attempt);
@@ -85,7 +95,11 @@ mod tests {
             last_ceiling = c;
             let lo = b.clone().next_delay(0.0, None).unwrap().as_millis() as u64;
             let d = b.next_delay(0.999, None).unwrap().as_millis() as u64;
-            assert!(lo >= c / 2 && d <= c, "attempt {n}: {lo}..{d} not within [{}, {c}]", c / 2);
+            assert!(
+                lo >= c / 2 && d <= c,
+                "attempt {n}: {lo}..{d} not within [{}, {c}]",
+                c / 2
+            );
         }
         assert_eq!(b.next_delay(0.5, None), None, "gives up after max_attempts");
         b.reset();
@@ -94,9 +108,15 @@ mod tests {
 
     #[test]
     fn retry_after_is_respected_and_time_budget_applies() {
-        let p = BackoffPolicy { max_elapsed_ms: 10_000, ..Default::default() };
+        let p = BackoffPolicy {
+            max_elapsed_ms: 10_000,
+            ..Default::default()
+        };
         let mut b = Backoff::new(p);
-        assert_eq!(b.next_delay(0.0, Some(9_000)), Some(Duration::from_millis(9_000)));
+        assert_eq!(
+            b.next_delay(0.0, Some(9_000)),
+            Some(Duration::from_millis(9_000))
+        );
         assert!(b.next_delay(0.0, Some(2_000)).is_some());
         assert_eq!(b.next_delay(0.0, None), None, "time budget exhausted");
     }

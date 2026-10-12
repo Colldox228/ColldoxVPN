@@ -23,6 +23,8 @@ pub use client::{connect, ClientSession, ClientSettings, ClientStats, ConnectErr
 pub use config::{Congestion, QuicParams};
 pub use identity::{cert_pin, ed25519_pin, Identity, KeyPin};
 pub use packet_io::PacketIo;
+pub use server::{
+    AuthDecision, AvpServer, DeviceGrant, DeviceRegistry, ServerSettings, SessionInfo,
+};
 pub use session::{connect_any, AnySession, Binding};
 pub use stream::{connect_stream, StreamClientSession};
-pub use server::{AuthDecision, AvpServer, DeviceGrant, DeviceRegistry, ServerSettings, SessionInfo};

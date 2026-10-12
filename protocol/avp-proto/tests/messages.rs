@@ -28,7 +28,10 @@ fn server_hello() -> ServerHello {
         idle_timeout_ms: 60_000,
         ipv4: Some((Ipv4Addr::new(10, 67, 0, 5), 16)),
         ipv6: Some(("fd42:a37b:91c0:2::5".parse().unwrap(), 64)),
-        dns: vec!["1.1.1.1".parse().unwrap(), "2606:4700:4700::1111".parse().unwrap()],
+        dns: vec![
+            "1.1.1.1".parse().unwrap(),
+            "2606:4700:4700::1111".parse().unwrap(),
+        ],
         routes: vec![],
         egress_ips: vec!["203.0.113.10".parse().unwrap()],
         session_lifetime_s: Some(86_400),
@@ -54,9 +57,19 @@ fn roundtrip_every_message_type() {
             reason: Some("слишком часто".into()),
             retry_after_ms: Some(5000),
         }),
-        ControlMessage::Close(CloseInfo { code: ErrorCode::ClientShutdown, reason: None, retry_after_ms: None }),
-        ControlMessage::Ping(Ping { id: 42, timestamp_us: 123_456 }),
-        ControlMessage::Pong(Ping { id: 42, timestamp_us: 123_456 }),
+        ControlMessage::Close(CloseInfo {
+            code: ErrorCode::ClientShutdown,
+            reason: None,
+            retry_after_ms: None,
+        }),
+        ControlMessage::Ping(Ping {
+            id: 42,
+            timestamp_us: 123_456,
+        }),
+        ControlMessage::Pong(Ping {
+            id: 42,
+            timestamp_us: 123_456,
+        }),
     ];
     for m in msgs {
         let bytes = m.encode().unwrap();
@@ -76,7 +89,10 @@ fn minimal_client_hello_has_only_required_fields() {
     };
     let bytes = ControlMessage::ClientHello(m.clone()).encode().unwrap();
     assert_eq!(bytes.len(), 4 + 8 + 8);
-    assert_eq!(ControlMessage::decode(&bytes).unwrap(), ControlMessage::ClientHello(m));
+    assert_eq!(
+        ControlMessage::decode(&bytes).unwrap(),
+        ControlMessage::ClientHello(m)
+    );
 }
 
 #[test]
@@ -84,7 +100,10 @@ fn missing_required_field_is_rejected() {
     let mut w = FieldWriter::new();
     w.put_u32(id::CAPABILITIES, 1).unwrap();
     let bytes = raw(msg_type::CLIENT_HELLO, &w.into_body());
-    assert_eq!(ControlMessage::decode(&bytes), Err(DecodeError::MissingField(id::REVISION_RANGE)));
+    assert_eq!(
+        ControlMessage::decode(&bytes),
+        Err(DecodeError::MissingField(id::REVISION_RANGE))
+    );
 }
 
 #[test]
@@ -94,17 +113,31 @@ fn duplicate_field_is_rejected() {
     w.put(id::REVISION_RANGE, false, &[0, 1, 0, 1]).unwrap();
     w.put_u32(id::CAPABILITIES, 1).unwrap();
     let bytes = raw(msg_type::CLIENT_HELLO, &w.into_body());
-    assert_eq!(ControlMessage::decode(&bytes), Err(DecodeError::DuplicateField(id::REVISION_RANGE)));
+    assert_eq!(
+        ControlMessage::decode(&bytes),
+        Err(DecodeError::DuplicateField(id::REVISION_RANGE))
+    );
 }
 
 #[test]
 fn unknown_noncritical_field_is_ignored_and_critical_rejected() {
-    let base = ControlMessage::Ping(Ping { id: 1, timestamp_us: 2 }).encode().unwrap();
+    let base = ControlMessage::Ping(Ping {
+        id: 1,
+        timestamp_us: 2,
+    })
+    .encode()
+    .unwrap();
     let mut body = base[4..].to_vec();
     // Unknown non-critical 0x7000 → ignored.
     body.extend_from_slice(&[0x70, 0x00, 0x00, 0x02, 0xaa, 0xbb]);
     let ok = raw(msg_type::PING, &body);
-    assert_eq!(ControlMessage::decode(&ok).unwrap(), ControlMessage::Ping(Ping { id: 1, timestamp_us: 2 }));
+    assert_eq!(
+        ControlMessage::decode(&ok).unwrap(),
+        ControlMessage::Ping(Ping {
+            id: 1,
+            timestamp_us: 2
+        })
+    );
     // Same with critical bit → rejected with UNSUPPORTED_CRITICAL_FIELD.
     let crit = (0x7000u16 | CRITICAL_BIT).to_be_bytes();
     let mut body2 = base[4..].to_vec();
@@ -116,7 +149,12 @@ fn unknown_noncritical_field_is_ignored_and_critical_rejected() {
 
 #[test]
 fn known_field_in_wrong_message_is_rejected() {
-    let base = ControlMessage::Ping(Ping { id: 1, timestamp_us: 2 }).encode().unwrap();
+    let base = ControlMessage::Ping(Ping {
+        id: 1,
+        timestamp_us: 2,
+    })
+    .encode()
+    .unwrap();
     let mut body = base[4..].to_vec();
     body.extend_from_slice(&[0x00, id::MTU as u8, 0x00, 0x02, 0x05, 0x00]);
     assert_eq!(
@@ -128,31 +166,57 @@ fn known_field_in_wrong_message_is_rejected() {
 #[test]
 fn header_validation() {
     // Non-zero flags.
-    assert_eq!(parse_header(&[0x10, 0x01, 0, 0], Binding::Quic), Err(DecodeError::NonZeroFlags(1)));
+    assert_eq!(
+        parse_header(&[0x10, 0x01, 0, 0], Binding::Quic),
+        Err(DecodeError::NonZeroFlags(1))
+    );
     // Unknown type.
-    assert_eq!(parse_header(&[0x7f, 0, 0, 0], Binding::Quic), Err(DecodeError::UnknownMessageType(0x7f)));
+    assert_eq!(
+        parse_header(&[0x7f, 0, 0, 0], Binding::Quic),
+        Err(DecodeError::UnknownMessageType(0x7f))
+    );
     // Oversized control body.
-    assert_eq!(parse_header(&[0x10, 0, 0x10, 0x00], Binding::Quic), Err(DecodeError::TooLarge(4096)));
+    assert_eq!(
+        parse_header(&[0x10, 0, 0x10, 0x00], Binding::Quic),
+        Err(DecodeError::TooLarge(4096))
+    );
     // DATAGRAM record is only valid in the stream binding.
     assert_eq!(
         parse_header(&[msg_type::DATAGRAM, 0, 0, 1], Binding::Quic),
         Err(DecodeError::UnknownMessageType(msg_type::DATAGRAM))
     );
-    assert!(parse_header(&[msg_type::DATAGRAM, 0, 0x05, 0x00], Binding::Stream).unwrap().is_some());
+    assert!(
+        parse_header(&[msg_type::DATAGRAM, 0, 0x05, 0x00], Binding::Stream)
+            .unwrap()
+            .is_some()
+    );
     // Incomplete header.
     assert_eq!(parse_header(&[0x10, 0], Binding::Quic), Ok(None));
 }
 
 #[test]
 fn trailing_bytes_rejected_by_decode() {
-    let mut b = ControlMessage::Ping(Ping { id: 1, timestamp_us: 2 }).encode().unwrap();
+    let mut b = ControlMessage::Ping(Ping {
+        id: 1,
+        timestamp_us: 2,
+    })
+    .encode()
+    .unwrap();
     b.push(0);
-    assert_eq!(ControlMessage::decode(&b), Err(DecodeError::TrailingBytes(1)));
+    assert_eq!(
+        ControlMessage::decode(&b),
+        Err(DecodeError::TrailingBytes(1))
+    );
 }
 
 #[test]
 fn stream_decoder_handles_partial_and_mixed_records() {
-    let mut stream = ControlMessage::Ping(Ping { id: 9, timestamp_us: 1 }).encode().unwrap();
+    let mut stream = ControlMessage::Ping(Ping {
+        id: 9,
+        timestamp_us: 1,
+    })
+    .encode()
+    .unwrap();
     let dgram = [1u8, 0x45, 0, 0, 20];
     encode_datagram_record(&dgram, &mut stream).unwrap();
     // Feed byte by byte: decoder must report "need more" until complete.
@@ -163,7 +227,9 @@ fn stream_decoder_handles_partial_and_mixed_records() {
     }
     let (r1, n1) = decode_record(&stream, Binding::Stream).unwrap().unwrap();
     assert!(matches!(r1, Record::Control(ControlMessage::Ping(_))));
-    let (r2, n2) = decode_record(&stream[n1..], Binding::Stream).unwrap().unwrap();
+    let (r2, n2) = decode_record(&stream[n1..], Binding::Stream)
+        .unwrap()
+        .unwrap();
     assert_eq!(r2, Record::Datagram(&dgram));
     assert_eq!(n1 + n2, stream.len());
 }
@@ -189,7 +255,10 @@ fn value_range_checks() {
     );
     // Non-canonical route.
     let mut sh = server_hello();
-    sh.routes = vec![Prefix { addr: IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), len: 8 }];
+    sh.routes = vec![Prefix {
+        addr: IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
+        len: 8,
+    }];
     assert!(ControlMessage::ServerHello(sh).encode().is_err());
     // Too many DNS servers.
     let mut sh = server_hello();
@@ -201,12 +270,18 @@ fn value_range_checks() {
 fn encoder_refuses_oversized_messages() {
     let mut sh = server_hello();
     sh.routes = (0..64u32)
-        .map(|i| Prefix { addr: IpAddr::V6(Ipv6Addr::from((i as u128) << 64)), len: 64 })
+        .map(|i| Prefix {
+            addr: IpAddr::V6(Ipv6Addr::from((i as u128) << 64)),
+            len: 64,
+        })
         .collect();
     // 64 routes * 21 bytes fits under the 4092-byte limit.
     let bytes = ControlMessage::ServerHello(sh.clone()).encode().unwrap();
     assert!(bytes.len() <= 4096);
-    assert_eq!(ControlMessage::decode(&bytes).unwrap(), ControlMessage::ServerHello(sh));
+    assert_eq!(
+        ControlMessage::decode(&bytes).unwrap(),
+        ControlMessage::ServerHello(sh)
+    );
 }
 
 proptest! {

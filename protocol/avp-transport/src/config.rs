@@ -20,7 +20,9 @@ impl std::str::FromStr for Congestion {
             "cubic" => Ok(Congestion::Cubic),
             "bbr" => Ok(Congestion::Bbr),
             "newreno" | "new_reno" => Ok(Congestion::NewReno),
-            other => Err(format!("unknown congestion controller '{other}' (cubic|bbr|newreno)")),
+            other => Err(format!(
+                "unknown congestion controller '{other}' (cubic|bbr|newreno)"
+            )),
         }
     }
 }
@@ -68,7 +70,8 @@ impl QuicParams {
         t.max_concurrent_bidi_streams(VarInt::from_u32(bidi));
         t.max_concurrent_uni_streams(VarInt::from_u32(0));
         t.max_idle_timeout(Some(
-            IdleTimeout::try_from(self.idle_timeout).unwrap_or(IdleTimeout::from(VarInt::from_u32(60_000))),
+            IdleTimeout::try_from(self.idle_timeout)
+                .unwrap_or(IdleTimeout::from(VarInt::from_u32(60_000))),
         ));
         t.keep_alive_interval((!self.keepalive.is_zero()).then_some(self.keepalive));
         t.initial_mtu(self.initial_mtu);
@@ -80,7 +83,9 @@ impl QuicParams {
         match self.congestion {
             Congestion::Cubic => t.congestion_controller_factory(Arc::new(CubicConfig::default())),
             Congestion::Bbr => t.congestion_controller_factory(Arc::new(BbrConfig::default())),
-            Congestion::NewReno => t.congestion_controller_factory(Arc::new(NewRenoConfig::default())),
+            Congestion::NewReno => {
+                t.congestion_controller_factory(Arc::new(NewRenoConfig::default()))
+            }
         };
         t
     }

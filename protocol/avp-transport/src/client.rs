@@ -59,14 +59,20 @@ impl ClientSettings {
 /// to drive the reconnect policy (see `aether-netadapt`).
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum ConnectError {
-    #[error("no answer from the server within {0:?} (server down, or UDP to this port is blocked)")]
+    #[error(
+        "no answer from the server within {0:?} (server down, or UDP to this port is blocked)"
+    )]
     Timeout(Duration),
     #[error("server identity does not match the profile (possible interception, or the profile is outdated)")]
     PinMismatch,
     #[error("server does not support protocol avp/1 (incompatible versions)")]
     Incompatible,
     #[error("server refused the connection: {code}: {reason}")]
-    Rejected { code: ErrorCode, reason: String, retry_after: Option<Duration> },
+    Rejected {
+        code: ErrorCode,
+        reason: String,
+        retry_after: Option<Duration>,
+    },
     #[error("server is busy and refused the connection")]
     Refused,
     #[error("network error: {0}")]
@@ -116,8 +122,14 @@ fn classify(e: &ConnectionError, pin_mismatch: bool, timeout: Duration) -> Conne
     }
     match e {
         ConnectionError::ApplicationClosed(ac) => ConnectError::Rejected {
-            code: ErrorCode::from_u16(u16::try_from(ac.error_code.into_inner()).unwrap_or(u16::MAX)),
-            reason: String::from_utf8_lossy(&ac.reason).chars().filter(|c| !c.is_control()).take(256).collect(),
+            code: ErrorCode::from_u16(
+                u16::try_from(ac.error_code.into_inner()).unwrap_or(u16::MAX),
+            ),
+            reason: String::from_utf8_lossy(&ac.reason)
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(256)
+                .collect(),
             retry_after: None,
         },
         ConnectionError::ConnectionClosed(cc) => {
@@ -131,7 +143,9 @@ fn classify(e: &ConnectionError, pin_mismatch: bool, timeout: Duration) -> Conne
         }
         ConnectionError::VersionMismatch => ConnectError::Incompatible,
         ConnectionError::TimedOut => ConnectError::Timeout(timeout),
-        ConnectionError::Reset => ConnectError::Interrupted("stateless reset (server lost the connection state)".into()),
+        ConnectionError::Reset => {
+            ConnectError::Interrupted("stateless reset (server lost the connection state)".into())
+        }
         ConnectionError::TransportError(te) => ConnectError::Protocol(te.to_string()),
         ConnectionError::LocallyClosed => ConnectError::Interrupted("closed locally".into()),
         ConnectionError::CidsExhausted => ConnectError::Protocol("connection IDs exhausted".into()),
@@ -142,7 +156,10 @@ fn classify(e: &ConnectionError, pin_mismatch: bool, timeout: Duration) -> Conne
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionEnd {
     /// Server closed with an AVP code (revoked, replaced, shutdown, …).
-    Closed { code: ErrorCode, reason: String },
+    Closed {
+        code: ErrorCode,
+        reason: String,
+    },
     /// No packets for longer than the idle timeout: the path is dead.
     IdleTimeout,
     /// Server no longer knows the connection (e.g. it restarted).
@@ -226,10 +243,16 @@ pub async fn connect(
 
     let socket = match socket {
         Some(s) => s,
-        None => net::bind_udp(net::any_local_for(settings.server)).map_err(|e| ConnectError::Network(e.to_string()))?,
+        None => net::bind_udp(net::any_local_for(settings.server))
+            .map_err(|e| ConnectError::Network(e.to_string()))?,
     };
-    let endpoint = Endpoint::new(quinn::EndpointConfig::default(), None, socket, Arc::new(quinn::TokioRuntime))
-        .map_err(|e| ConnectError::Network(e.to_string()))?;
+    let endpoint = Endpoint::new(
+        quinn::EndpointConfig::default(),
+        None,
+        socket,
+        Arc::new(quinn::TokioRuntime),
+    )
+    .map_err(|e| ConnectError::Network(e.to_string()))?;
     // The server name is not sent (SNI disabled) and not checked (pinning).
     let connecting = endpoint
         .connect_with(cc, settings.server, "aethervpn")
@@ -239,7 +262,11 @@ pub async fn connect(
     let conn = match tokio::time::timeout(deadline, connecting).await {
         Err(_) => {
             endpoint.close(VarInt::from_u32(0), b"");
-            return Err(if mismatch.load(Ordering::Relaxed) { ConnectError::PinMismatch } else { ConnectError::Timeout(deadline) });
+            return Err(if mismatch.load(Ordering::Relaxed) {
+                ConnectError::PinMismatch
+            } else {
+                ConnectError::Timeout(deadline)
+            });
         }
         Ok(Err(e)) => return Err(classify(&e, mismatch.load(Ordering::Relaxed), deadline)),
         Ok(Ok(c)) => c,
@@ -252,7 +279,10 @@ pub async fn connect(
         }
     };
 
-    let (mut send, mut recv) = conn.open_bi().await.map_err(|e| classify(&e, false, deadline))?;
+    let (mut send, mut recv) = conn
+        .open_bi()
+        .await
+        .map_err(|e| classify(&e, false, deadline))?;
     let mut caps = 0;
     if settings.want_ipv4 {
         caps |= Capabilities::IPV4;
@@ -271,12 +301,17 @@ pub async fn connect(
         software: Some(settings.software.chars().take(64).collect()),
         platform: Some(settings.platform),
     });
-    write_message(&mut send, &hello).await.map_err(|_| lost(&conn))?;
+    write_message(&mut send, &hello)
+        .await
+        .map_err(|_| lost(&conn))?;
 
     let reply = match tokio::time::timeout(deadline, read_record(&mut recv, Binding::Quic)).await {
         Err(_) => return Err(ConnectError::Timeout(deadline)),
         Ok(Err(ReadError::Decode(e))) => {
-            conn.close(VarInt::from_u32(u32::from(e.error_code().to_u16())), b"bad SERVER_HELLO");
+            conn.close(
+                VarInt::from_u32(u32::from(e.error_code().to_u16())),
+                b"bad SERVER_HELLO",
+            );
             return Err(ConnectError::Protocol(e.to_string()));
         }
         Ok(Err(_)) => {
@@ -289,20 +324,31 @@ pub async fn connect(
     };
     let server_hello = match reply {
         OwnedRecord::Control(ControlMessage::ServerHello(h)) => h,
-        OwnedRecord::Control(ControlMessage::Error(info)) | OwnedRecord::Control(ControlMessage::Close(info)) => {
+        OwnedRecord::Control(ControlMessage::Error(info))
+        | OwnedRecord::Control(ControlMessage::Close(info)) => {
             return Err(ConnectError::Rejected {
                 code: info.code,
                 reason: info.reason.unwrap_or_default(),
-                retry_after: info.retry_after_ms.map(|ms| Duration::from_millis(u64::from(ms))),
+                retry_after: info
+                    .retry_after_ms
+                    .map(|ms| Duration::from_millis(u64::from(ms))),
             });
         }
         other => {
-            conn.close(VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())), b"unexpected message");
-            return Err(ConnectError::Protocol(format!("unexpected reply {other:?}")));
+            conn.close(
+                VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())),
+                b"unexpected message",
+            );
+            return Err(ConnectError::Protocol(format!(
+                "unexpected reply {other:?}"
+            )));
         }
     };
     validate_server_hello(&server_hello, settings).map_err(|why| {
-        conn.close(VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())), why.as_bytes());
+        conn.close(
+            VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())),
+            why.as_bytes(),
+        );
         ConnectError::Protocol(why)
     })?;
     info!(
@@ -329,7 +375,10 @@ pub async fn connect(
 
 pub(crate) fn validate_server_hello(h: &ServerHello, s: &ClientSettings) -> Result<(), String> {
     if !(REVISION_MIN..=REVISION_MAX).contains(&h.revision) {
-        return Err(format!("server selected revision {} which was not offered", h.revision));
+        return Err(format!(
+            "server selected revision {} which was not offered",
+            h.revision
+        ));
     }
     if s.probe_only {
         return Ok(());
@@ -370,12 +419,17 @@ impl ClientSession {
                             let _ = tx.send(());
                         }
                     }
-                    Ok(OwnedRecord::Control(ControlMessage::Error(info) | ControlMessage::Close(info))) => {
+                    Ok(OwnedRecord::Control(
+                        ControlMessage::Error(info) | ControlMessage::Close(info),
+                    )) => {
                         *me.server_close.lock().unwrap() = Some(info);
                         return;
                     }
                     Ok(_) => {
-                        me.conn.close(VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())), b"unexpected message");
+                        me.conn.close(
+                            VarInt::from_u32(u32::from(ErrorCode::ProtocolViolation.to_u16())),
+                            b"unexpected message",
+                        );
                         return;
                     }
                     Err(_) => return,
@@ -392,7 +446,10 @@ impl ClientSession {
             _ = self.conn.closed() => {},
         }
         if let Some(e) = tun_err.lock().unwrap().take() {
-            self.conn.close(VarInt::from_u32(u32::from(ErrorCode::ClientShutdown.to_u16())), b"tun error");
+            self.conn.close(
+                VarInt::from_u32(u32::from(ErrorCode::ClientShutdown.to_u16())),
+                b"tun error",
+            );
             return SessionEnd::TunError(e);
         }
         // Give a CONNECTION_CLOSE that races with stream EOF time to land.
@@ -405,12 +462,20 @@ impl ClientSession {
             return SessionEnd::Local;
         }
         if let Some(info) = self.server_close.lock().unwrap().clone() {
-            return SessionEnd::Closed { code: info.code, reason: info.reason.unwrap_or_default() };
+            return SessionEnd::Closed {
+                code: info.code,
+                reason: info.reason.unwrap_or_default(),
+            };
         }
         match self.conn.close_reason() {
             Some(ConnectionError::ApplicationClosed(ac)) => SessionEnd::Closed {
-                code: ErrorCode::from_u16(u16::try_from(ac.error_code.into_inner()).unwrap_or(u16::MAX)),
-                reason: String::from_utf8_lossy(&ac.reason).chars().filter(|c| !c.is_control()).collect(),
+                code: ErrorCode::from_u16(
+                    u16::try_from(ac.error_code.into_inner()).unwrap_or(u16::MAX),
+                ),
+                reason: String::from_utf8_lossy(&ac.reason)
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect(),
             },
             Some(ConnectionError::TimedOut) => SessionEnd::IdleTimeout,
             Some(ConnectionError::Reset) => SessionEnd::Reset,
@@ -440,7 +505,8 @@ impl ClientSession {
                 self.counters.drops.fetch_add(1, Ordering::Relaxed);
                 if let Ok(info) = ip::parse(&buf[1..]) {
                     // Tell the local stack to use smaller packets.
-                    if let Some(icmp) = ip::packet_too_big(&buf[1..], &info, limit as u16, info.dst) {
+                    if let Some(icmp) = ip::packet_too_big(&buf[1..], &info, limit as u16, info.dst)
+                    {
                         let _ = tun.send(&icmp).await;
                     }
                 }
@@ -449,7 +515,9 @@ impl ClientSession {
             match self.conn.send_datagram(buf.freeze()) {
                 Ok(()) => {
                     self.counters.tx_packets.fetch_add(1, Ordering::Relaxed);
-                    self.counters.tx_bytes.fetch_add(n as u64, Ordering::Relaxed);
+                    self.counters
+                        .tx_bytes
+                        .fetch_add(n as u64, Ordering::Relaxed);
                 }
                 Err(quinn::SendDatagramError::ConnectionLost(_)) => return,
                 Err(_) => {
@@ -480,7 +548,9 @@ impl ClientSession {
                 return;
             }
             self.counters.rx_packets.fetch_add(1, Ordering::Relaxed);
-            self.counters.rx_bytes.fetch_add(pkt.len() as u64, Ordering::Relaxed);
+            self.counters
+                .rx_bytes
+                .fetch_add(pkt.len() as u64, Ordering::Relaxed);
         }
     }
 
@@ -490,12 +560,22 @@ impl ClientSession {
         let (tx, rx) = oneshot::channel();
         self.pings.lock().unwrap().insert(id, tx);
         let start = Instant::now();
-        let msg = ControlMessage::Ping(Ping { id, timestamp_us: self.started.elapsed().as_micros() as u64 });
+        let msg = ControlMessage::Ping(Ping {
+            id,
+            timestamp_us: self.started.elapsed().as_micros() as u64,
+        });
         let sent = {
             let mut s = self.control_tx.lock().await;
             write_message(&mut *s, &msg).await.is_ok()
         };
-        let res = if sent { tokio::time::timeout(timeout, rx).await.ok().and_then(Result::ok) } else { None };
+        let res = if sent {
+            tokio::time::timeout(timeout, rx)
+                .await
+                .ok()
+                .and_then(Result::ok)
+        } else {
+            None
+        };
         self.pings.lock().unwrap().remove(&id);
         res.map(|_| start.elapsed())
     }
@@ -534,11 +614,21 @@ impl ClientSession {
     /// Graceful close: CLOSE message, then QUIC CONNECTION_CLOSE.
     pub async fn close(&self) {
         self.closing.store(true, Ordering::Relaxed);
-        let msg = ControlMessage::Close(CloseInfo { code: ErrorCode::ClientShutdown, reason: None, retry_after_ms: None });
-        if let Ok(mut s) = tokio::time::timeout(Duration::from_millis(200), self.control_tx.lock()).await {
-            let _ = tokio::time::timeout(Duration::from_millis(200), write_message(&mut *s, &msg)).await;
+        let msg = ControlMessage::Close(CloseInfo {
+            code: ErrorCode::ClientShutdown,
+            reason: None,
+            retry_after_ms: None,
+        });
+        if let Ok(mut s) =
+            tokio::time::timeout(Duration::from_millis(200), self.control_tx.lock()).await
+        {
+            let _ = tokio::time::timeout(Duration::from_millis(200), write_message(&mut *s, &msg))
+                .await;
         }
-        self.conn.close(VarInt::from_u32(u32::from(ErrorCode::ClientShutdown.to_u16())), b"bye");
+        self.conn.close(
+            VarInt::from_u32(u32::from(ErrorCode::ClientShutdown.to_u16())),
+            b"bye",
+        );
         let _ = tokio::time::timeout(Duration::from_millis(500), self.endpoint.wait_idle()).await;
     }
 }

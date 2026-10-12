@@ -137,6 +137,8 @@ pub struct SessionCounters {
 #[derive(Debug, Clone)]
 pub struct SessionInfo {
     pub session_id: [u8; 16],
+    /// "avp-quic" or "avp-tls".
+    pub transport: &'static str,
     pub device_id: String,
     pub ipv4: Option<Ipv4Addr>,
     pub ipv6: Option<Ipv6Addr>,
@@ -176,7 +178,10 @@ pub(crate) enum SendFail {
 impl Session {
     pub(crate) fn close(&self, code: ErrorCode, reason: &str) {
         match &self.link {
-            Link::Quic(c) => c.close(VarInt::from_u32(u32::from(code.to_u16())), reason.as_bytes()),
+            Link::Quic(c) => c.close(
+                VarInt::from_u32(u32::from(code.to_u16())),
+                reason.as_bytes(),
+            ),
             Link::Stream(l) => l.close(code, reason),
         }
     }
@@ -198,7 +203,10 @@ impl Session {
     /// Largest IP packet the link can carry right now.
     fn path_limit(&self) -> usize {
         match &self.link {
-            Link::Quic(c) => c.max_datagram_size().unwrap_or(0).saturating_sub(avp_proto::DATAGRAM_OVERHEAD),
+            Link::Quic(c) => c
+                .max_datagram_size()
+                .unwrap_or(0)
+                .saturating_sub(avp_proto::DATAGRAM_OVERHEAD),
             Link::Stream(_) => usize::MAX,
         }
     }
@@ -238,7 +246,10 @@ impl SessionTable {
     }
 
     fn remove_addrs(&mut self, s: &Session) {
-        for a in [s.ipv4.map(IpAddr::V4), s.ipv6.map(IpAddr::V6)].into_iter().flatten() {
+        for a in [s.ipv4.map(IpAddr::V4), s.ipv6.map(IpAddr::V6)]
+            .into_iter()
+            .flatten()
+        {
             if self.by_addr.get(&a).is_some_and(|x| x.id == s.id) {
                 self.by_addr.remove(&a);
             }
@@ -247,7 +258,11 @@ impl SessionTable {
 
     /// Removes the session only if it is still the current one for its device.
     fn remove(&mut self, s: &Session) {
-        if self.by_device.get(&s.device_id).is_some_and(|x| x.id == s.id) {
+        if self
+            .by_device
+            .get(&s.device_id)
+            .is_some_and(|x| x.id == s.id)
+        {
             self.by_device.remove(&s.device_id);
         }
         self.remove_addrs(s);
@@ -288,10 +303,14 @@ impl HandshakeLimiter {
     pub(crate) fn allow(&mut self, ip: IpAddr, now: Instant) -> bool {
         if now.duration_since(self.last_prune) > Duration::from_secs(60) {
             let full_after = Duration::from_secs_f64(self.burst / self.per_sec.max(1e-9));
-            self.buckets.retain(|_, (_, t)| now.duration_since(*t) < full_after);
+            self.buckets
+                .retain(|_, (_, t)| now.duration_since(*t) < full_after);
             self.last_prune = now;
         }
-        let e = self.buckets.entry(Self::key(ip)).or_insert((self.burst, now));
+        let e = self
+            .buckets
+            .entry(Self::key(ip))
+            .or_insert((self.burst, now));
         let elapsed = now.duration_since(e.1).as_secs_f64();
         e.0 = (e.0 + elapsed * self.per_sec).min(self.burst);
         e.1 = now;
@@ -335,9 +354,14 @@ impl<T: PacketIo> Shared<T> {
         };
         match replaced {
             Some(old) => {
-                self.metrics.sessions_replaced.fetch_add(1, Ordering::Relaxed);
+                self.metrics
+                    .sessions_replaced
+                    .fetch_add(1, Ordering::Relaxed);
                 info!(device = %session.device_id, "new session replaces previous one");
-                old.close(ErrorCode::SessionReplaced, "a newer session of this device connected");
+                old.close(
+                    ErrorCode::SessionReplaced,
+                    "a newer session of this device connected",
+                );
                 Registration::Replaced
             }
             None => Registration::Added,
@@ -377,7 +401,9 @@ impl<T: PacketIo> Shared<T> {
             return;
         }
         s.counters.rx_packets.fetch_add(1, Ordering::Relaxed);
-        s.counters.rx_bytes.fetch_add(pkt.len() as u64, Ordering::Relaxed);
+        s.counters
+            .rx_bytes
+            .fetch_add(pkt.len() as u64, Ordering::Relaxed);
         m.rx_packets.fetch_add(1, Ordering::Relaxed);
         m.rx_bytes.fetch_add(pkt.len() as u64, Ordering::Relaxed);
     }
@@ -441,11 +467,15 @@ impl<T: PacketIo> AvpServer<T> {
                 std_listener.set_nonblocking(true)?;
                 let local = std_listener.local_addr()?;
                 let listener = tokio::net::TcpListener::from_std(std_listener)?;
-                (Some((listener, crate::stream::acceptor(identity)?)), Some(local))
+                (
+                    Some((listener, crate::stream::acceptor(identity)?)),
+                    Some(local),
+                )
             }
             None => (None, None),
         };
-        let limiter = HandshakeLimiter::new(settings.handshake_burst, settings.handshakes_per_minute);
+        let limiter =
+            HandshakeLimiter::new(settings.handshake_burst, settings.handshakes_per_minute);
         let shared = Arc::new(Shared {
             settings,
             registry,
@@ -457,7 +487,13 @@ impl<T: PacketIo> AvpServer<T> {
             epoch: Instant::now(),
         });
         let (shutdown, _) = watch::channel(false);
-        Ok(Self { endpoint, shared, shutdown, tcp: Arc::new(Mutex::new(tcp)), tcp_addr })
+        Ok(Self {
+            endpoint,
+            shared,
+            shutdown,
+            tcp: Arc::new(Mutex::new(tcp)),
+            tcp_addr,
+        })
     }
 
     pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
@@ -484,6 +520,10 @@ impl<T: PacketIo> AvpServer<T> {
             .values()
             .map(|s| SessionInfo {
                 session_id: s.id,
+                transport: match s.link {
+                    Link::Quic(_) => "avp-quic",
+                    Link::Stream(_) => "avp-tls",
+                },
                 device_id: s.device_id.clone(),
                 ipv4: s.ipv4,
                 ipv6: s.ipv6,
@@ -501,7 +541,14 @@ impl<T: PacketIo> AvpServer<T> {
 
     /// Closes all sessions of a device (e.g. after revocation).
     pub fn kick_device(&self, device_id: &str, code: ErrorCode, reason: &str) -> bool {
-        let s = self.shared.table.read().unwrap().by_device.get(device_id).cloned();
+        let s = self
+            .shared
+            .table
+            .read()
+            .unwrap()
+            .by_device
+            .get(device_id)
+            .cloned();
         if let Some(s) = s {
             s.close(code, reason);
             self.shared.table.write().unwrap().remove(&s);
@@ -515,7 +562,12 @@ impl<T: PacketIo> AvpServer<T> {
     pub async fn run(&self) {
         let tun_task = tokio::spawn(tun_reader(self.shared.clone()));
         let tcp_task = self.tcp.lock().unwrap().take().map(|(listener, acceptor)| {
-            tokio::spawn(crate::stream::accept_loop(self.shared.clone(), listener, acceptor, self.shutdown.subscribe()))
+            tokio::spawn(crate::stream::accept_loop(
+                self.shared.clone(),
+                listener,
+                acceptor,
+                self.shutdown.subscribe(),
+            ))
         });
         let mut stop = self.shutdown.subscribe();
         loop {
@@ -548,7 +600,9 @@ impl<T: PacketIo> AvpServer<T> {
         }
         if !sh.limiter.lock().unwrap().allow(ip, Instant::now()) {
             if validated {
-                sh.metrics.refused_rate_limit.fetch_add(1, Ordering::Relaxed);
+                sh.metrics
+                    .refused_rate_limit
+                    .fetch_add(1, Ordering::Relaxed);
                 incoming.refuse();
             } else if incoming.retry().is_ok() {
                 // Do not refuse unvalidated sources: an attacker spoofing a
@@ -570,12 +624,26 @@ impl<T: PacketIo> AvpServer<T> {
     /// Graceful shutdown: tells clients to come back later, then closes.
     pub async fn shutdown(&self, retry_after: Duration) {
         let _ = self.shutdown.send(true);
-        let sessions: Vec<_> = self.shared.table.read().unwrap().by_device.values().cloned().collect();
-        let reason = format!("server restarting; retry after {} ms", retry_after.as_millis());
+        let sessions: Vec<_> = self
+            .shared
+            .table
+            .read()
+            .unwrap()
+            .by_device
+            .values()
+            .cloned()
+            .collect();
+        let reason = format!(
+            "server restarting; retry after {} ms",
+            retry_after.as_millis()
+        );
         for s in sessions {
             s.close(ErrorCode::ServerShutdown, &reason);
         }
-        self.endpoint.close(VarInt::from_u32(u32::from(ErrorCode::ServerShutdown.to_u16())), b"shutdown");
+        self.endpoint.close(
+            VarInt::from_u32(u32::from(ErrorCode::ServerShutdown.to_u16())),
+            b"shutdown",
+        );
         let _ = tokio::time::timeout(Duration::from_secs(3), self.endpoint.wait_idle()).await;
     }
 }
@@ -605,9 +673,14 @@ impl Drop for PendingGuard<'_> {
     }
 }
 
-async fn handle_connection<T: PacketIo>(sh: Arc<Shared<T>>, incoming: quinn::Incoming) -> Result<(), SetupError> {
+async fn handle_connection<T: PacketIo>(
+    sh: Arc<Shared<T>>,
+    incoming: quinn::Incoming,
+) -> Result<(), SetupError> {
     let guard = PendingGuard(&sh.pending);
-    let connecting = incoming.accept().map_err(|e| SetupError::Handshake(e.to_string()))?;
+    let connecting = incoming
+        .accept()
+        .map_err(|e| SetupError::Handshake(e.to_string()))?;
     let conn = match tokio::time::timeout(sh.settings.handshake_timeout, connecting).await {
         Ok(Ok(c)) => c,
         Ok(Err(e)) => {
@@ -669,40 +742,95 @@ async fn setup_session<T: PacketIo>(
     // 1. Authorise the TLS-authenticated device key.
     let pin = conn
         .peer_identity()
-        .and_then(|any| any.downcast::<Vec<rustls_pki_types::CertificateDer<'static>>>().ok())
+        .and_then(|any| {
+            any.downcast::<Vec<rustls_pki_types::CertificateDer<'static>>>()
+                .ok()
+        })
         .and_then(|certs| certs.first().and_then(|c| cert_pin(c).ok()));
     let Some(pin) = pin else {
-        return Err(reject(conn, None, ErrorCode::AuthFailed, "no client certificate", None).await);
+        return Err(reject(
+            conn,
+            None,
+            ErrorCode::AuthFailed,
+            "no client certificate",
+            None,
+        )
+        .await);
     };
     let grant = match sh.registry.authorize(&pin) {
         AuthDecision::Allow(g) => g,
         AuthDecision::Unknown => {
             sh.metrics.auth_unknown.fetch_add(1, Ordering::Relaxed);
             info!(pin = %&pin.to_hex()[..16], remote = %conn.remote_address(), "unknown device key");
-            return Err(reject(conn, None, ErrorCode::AuthFailed, "device is not registered on this server", None).await);
+            return Err(reject(
+                conn,
+                None,
+                ErrorCode::AuthFailed,
+                "device is not registered on this server",
+                None,
+            )
+            .await);
         }
         AuthDecision::Revoked => {
             sh.metrics.auth_revoked.fetch_add(1, Ordering::Relaxed);
             info!(pin = %&pin.to_hex()[..16], "revoked device attempted to connect");
-            return Err(reject(conn, None, ErrorCode::DeviceRevoked, "access for this device was revoked", None).await);
+            return Err(reject(
+                conn,
+                None,
+                ErrorCode::DeviceRevoked,
+                "access for this device was revoked",
+                None,
+            )
+            .await);
         }
     };
 
     // 2. Control stream + CLIENT_HELLO.
-    let (mut send, mut recv) = match tokio::time::timeout(sh.settings.hello_timeout, conn.accept_bi()).await {
-        Err(_) => return Err(reject(conn, None, ErrorCode::HelloTimeout, "control stream not opened in time", None).await),
-        Ok(Err(e)) => return Err(SetupError::Handshake(e.to_string())),
-        Ok(Ok(streams)) => streams,
-    };
-    let hello = match tokio::time::timeout(sh.settings.hello_timeout, read_record(&mut recv, Binding::Quic)).await {
-        Err(_) => return Err(reject(conn, Some(&mut send), ErrorCode::HelloTimeout, "CLIENT_HELLO not received in time", None).await),
+    let (mut send, mut recv) =
+        match tokio::time::timeout(sh.settings.hello_timeout, conn.accept_bi()).await {
+            Err(_) => {
+                return Err(reject(
+                    conn,
+                    None,
+                    ErrorCode::HelloTimeout,
+                    "control stream not opened in time",
+                    None,
+                )
+                .await)
+            }
+            Ok(Err(e)) => return Err(SetupError::Handshake(e.to_string())),
+            Ok(Ok(streams)) => streams,
+        };
+    let hello = match tokio::time::timeout(
+        sh.settings.hello_timeout,
+        read_record(&mut recv, Binding::Quic),
+    )
+    .await
+    {
+        Err(_) => {
+            return Err(reject(
+                conn,
+                Some(&mut send),
+                ErrorCode::HelloTimeout,
+                "CLIENT_HELLO not received in time",
+                None,
+            )
+            .await)
+        }
         Ok(Err(ReadError::Decode(e))) => {
             return Err(reject(conn, Some(&mut send), e.error_code(), &e.to_string(), None).await)
         }
         Ok(Err(e)) => return Err(e.into()),
         Ok(Ok(OwnedRecord::Control(ControlMessage::ClientHello(h)))) => h,
         Ok(Ok(_)) => {
-            return Err(reject(conn, Some(&mut send), ErrorCode::ProtocolViolation, "first message must be CLIENT_HELLO", None).await)
+            return Err(reject(
+                conn,
+                Some(&mut send),
+                ErrorCode::ProtocolViolation,
+                "first message must be CLIENT_HELLO",
+                None,
+            )
+            .await)
         }
     };
 
@@ -731,7 +859,14 @@ async fn setup_session<T: PacketIo>(
     if !caps.has(Capabilities::PROBE_ONLY) {
         // 4. Capacity check and registration (takeover of an older session).
         if let Registration::Full = sh.register(&session) {
-            return Err(reject(conn, Some(&mut send), ErrorCode::ServerFull, "server is at capacity", Some(Duration::from_secs(30))).await);
+            return Err(reject(
+                conn,
+                Some(&mut send),
+                ErrorCode::ServerFull,
+                "server is at capacity",
+                Some(Duration::from_secs(30)),
+            )
+            .await);
         }
     }
 
@@ -749,7 +884,11 @@ async fn setup_session<T: PacketIo>(
     Ok((session, send, recv))
 }
 
-pub(crate) fn build_server_hello(s: &ServerSettings, params: &Negotiated, session_id: [u8; 16]) -> ServerHello {
+pub(crate) fn build_server_hello(
+    s: &ServerSettings,
+    params: &Negotiated,
+    session_id: [u8; 16],
+) -> ServerHello {
     let caps = params.caps;
     ServerHello {
         revision: params.revision,
@@ -760,7 +899,11 @@ pub(crate) fn build_server_hello(s: &ServerSettings, params: &Negotiated, sessio
         idle_timeout_ms: s.quic.idle_timeout.as_millis().clamp(1_000, 3_600_000) as u32,
         ipv4: params.ipv4.map(|a| (a, s.ipv4_prefix_len)),
         ipv6: params.ipv6.map(|a| (a, s.ipv6_prefix_len)),
-        dns: if caps.has(Capabilities::PROBE_ONLY) { vec![] } else { s.dns.clone() },
+        dns: if caps.has(Capabilities::PROBE_ONLY) {
+            vec![]
+        } else {
+            s.dns.clone()
+        },
         routes: s.routes.clone(),
         egress_ips: s.egress_ips.clone(),
         session_lifetime_s: s.session_lifetime.map(|d| d.as_secs() as u32),
@@ -793,7 +936,11 @@ pub(crate) fn negotiate(
                 hello.revision_max,
                 REVISION_MIN,
                 REVISION_MAX,
-                if hello.revision_min > REVISION_MAX { "server" } else { "client" }
+                if hello.revision_min > REVISION_MAX {
+                    "server"
+                } else {
+                    "client"
+                }
             ),
         ));
     }
@@ -803,7 +950,10 @@ pub(crate) fn negotiate(
     let ipv4 = if want4 && !probe { grant.ipv4 } else { None };
     let ipv6 = if want6 && !probe { grant.ipv6 } else { None };
     if !probe && ipv4.is_none() && ipv6.is_none() {
-        return Err((ErrorCode::AddressUnavailable, "no tunnel address of a supported family is assigned to this device".into()));
+        return Err((
+            ErrorCode::AddressUnavailable,
+            "no tunnel address of a supported family is assigned to this device".into(),
+        ));
     }
     let mut caps = 0;
     if ipv4.is_some() {
@@ -815,15 +965,26 @@ pub(crate) fn negotiate(
     if probe {
         caps |= Capabilities::PROBE_ONLY;
     }
-    let path_limit = max_datagram.saturating_sub(avp_proto::DATAGRAM_OVERHEAD).min(u16::MAX as usize) as u16;
-    let mtu = s.max_mtu.min(hello.requested_mtu.unwrap_or(MIN_TUNNEL_MTU)).min(path_limit);
+    let path_limit = max_datagram
+        .saturating_sub(avp_proto::DATAGRAM_OVERHEAD)
+        .min(u16::MAX as usize) as u16;
+    let mtu = s
+        .max_mtu
+        .min(hello.requested_mtu.unwrap_or(MIN_TUNNEL_MTU))
+        .min(path_limit);
     if mtu < MIN_TUNNEL_MTU && !probe {
         return Err((
             ErrorCode::MtuTooSmall,
             format!("network path carries at most {path_limit}-byte packets, tunnel needs {MIN_TUNNEL_MTU}"),
         ));
     }
-    Ok(Negotiated { revision, caps: Capabilities(caps), mtu: mtu.max(MIN_TUNNEL_MTU), ipv4, ipv6 })
+    Ok(Negotiated {
+        revision,
+        caps: Capabilities(caps),
+        mtu: mtu.max(MIN_TUNNEL_MTU),
+        ipv4,
+        ipv6,
+    })
 }
 
 async fn run_session<T: PacketIo>(
@@ -838,7 +999,9 @@ async fn run_session<T: PacketIo>(
     } else {
         sh.settings.session_lifetime.unwrap_or(Duration::MAX / 4)
     };
-    let Link::Quic(conn) = &session.link else { unreachable!("QUIC session") };
+    let Link::Quic(conn) = &session.link else {
+        unreachable!("QUIC session")
+    };
     let conn = conn.clone();
 
     let control = async {
@@ -856,7 +1019,10 @@ async fn run_session<T: PacketIo>(
                     if count > 50 {
                         return (ErrorCode::ProtocolViolation, "control message flood");
                     }
-                    if write_message(&mut send, &ControlMessage::Pong(p)).await.is_err() {
+                    if write_message(&mut send, &ControlMessage::Pong(p))
+                        .await
+                        .is_err()
+                    {
                         return (ErrorCode::NoError, "");
                     }
                 }
@@ -939,7 +1105,14 @@ async fn tun_reader<T: PacketIo>(sh: Arc<Shared<T>>) {
         // can currently carry (QUIC PMTUD may lower it after black-holing).
         let limit = usize::from(s.mtu).min(s.path_limit());
         if n > limit {
-            send_ptb(&sh, &s, &buf[1..], &info, limit.min(u16::MAX as usize) as u16).await;
+            send_ptb(
+                &sh,
+                &s,
+                &buf[1..],
+                &info,
+                limit.min(u16::MAX as usize) as u16,
+            )
+            .await;
             continue;
         }
         match s.send_datagram(buf.freeze()) {
@@ -961,7 +1134,13 @@ async fn tun_reader<T: PacketIo>(sh: Arc<Shared<T>>) {
 }
 
 /// Tells the original sender to use a smaller packet size (rate limited per session).
-async fn send_ptb<T: PacketIo>(sh: &Shared<T>, s: &Session, pkt: &[u8], info: &ip::IpInfo, mtu: u16) {
+async fn send_ptb<T: PacketIo>(
+    sh: &Shared<T>,
+    s: &Session,
+    pkt: &[u8],
+    info: &ip::IpInfo,
+    mtu: u16,
+) {
     sh.metrics.drop_too_big.fetch_add(1, Ordering::Relaxed);
     let now_ms = sh.epoch.elapsed().as_millis() as u64;
     let last = s.counters.last_ptb_ms.load(Ordering::Relaxed);
@@ -997,7 +1176,10 @@ mod tests {
         assert!(l.allow(ip, t0));
         assert!(l.allow(ip, t0));
         assert!(!l.allow(ip, t0), "burst exhausted");
-        assert!(l.allow(ip, t0 + Duration::from_millis(1100)), "1 token/s refill");
+        assert!(
+            l.allow(ip, t0 + Duration::from_millis(1100)),
+            "1 token/s refill"
+        );
         // Another address has its own bucket.
         assert!(l.allow("198.51.100.8".parse().unwrap(), t0));
     }
@@ -1007,12 +1189,22 @@ mod tests {
         let mut l = HandshakeLimiter::new(1, 1);
         let t0 = Instant::now();
         assert!(l.allow("2001:db8:1:2::1".parse().unwrap(), t0));
-        assert!(!l.allow("2001:db8:1:2::ffff".parse().unwrap(), t0), "same /64");
-        assert!(l.allow("2001:db8:1:3::1".parse().unwrap(), t0), "different /64");
+        assert!(
+            !l.allow("2001:db8:1:2::ffff".parse().unwrap(), t0),
+            "same /64"
+        );
+        assert!(
+            l.allow("2001:db8:1:3::1".parse().unwrap(), t0),
+            "different /64"
+        );
     }
 
     fn grant() -> DeviceGrant {
-        DeviceGrant { device_id: "d1".into(), ipv4: Some(Ipv4Addr::new(10, 67, 0, 2)), ipv6: None }
+        DeviceGrant {
+            device_id: "d1".into(),
+            ipv4: Some(Ipv4Addr::new(10, 67, 0, 2)),
+            ipv6: None,
+        }
     }
 
     fn hello(min: u16, max: u16, caps: u32, mtu: Option<u16>) -> ClientHello {
@@ -1049,7 +1241,13 @@ mod tests {
         let e = negotiate(&s, &hello(1, 1, Capabilities::IPV6, None), &grant(), 1400).unwrap_err();
         assert_eq!(e.0, ErrorCode::AddressUnavailable);
         // Probe sessions get no addresses.
-        let n = negotiate(&s, &hello(1, 2, Capabilities::PROBE_ONLY | both, None), &grant(), 1400).unwrap();
+        let n = negotiate(
+            &s,
+            &hello(1, 2, Capabilities::PROBE_ONLY | both, None),
+            &grant(),
+            1400,
+        )
+        .unwrap();
         assert!(n.ipv4.is_none() && n.caps.has(Capabilities::PROBE_ONLY));
         assert_eq!(n.revision, 1);
     }

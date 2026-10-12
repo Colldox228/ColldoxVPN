@@ -23,7 +23,10 @@ pub enum ReadError {
 }
 
 /// Reads exactly one record. Returns `Closed` on a clean EOF at a record boundary.
-pub async fn read_record<R: AsyncRead + Unpin>(r: &mut R, binding: Binding) -> Result<OwnedRecord, ReadError> {
+pub async fn read_record<R: AsyncRead + Unpin>(
+    r: &mut R,
+    binding: Binding,
+) -> Result<OwnedRecord, ReadError> {
     let mut hdr = [0u8; MESSAGE_HEADER_LEN];
     match r.read_exact(&mut hdr).await {
         Ok(_) => {}
@@ -45,11 +48,16 @@ pub async fn read_record<R: AsyncRead + Unpin>(r: &mut R, binding: Binding) -> R
         }
         Ok(OwnedRecord::Datagram(body))
     } else {
-        Ok(OwnedRecord::Control(ControlMessage::decode_body(h.msg_type, &body)?))
+        Ok(OwnedRecord::Control(ControlMessage::decode_body(
+            h.msg_type, &body,
+        )?))
     }
 }
 
-pub async fn write_message<W: AsyncWrite + Unpin>(w: &mut W, m: &ControlMessage) -> std::io::Result<()> {
+pub async fn write_message<W: AsyncWrite + Unpin>(
+    w: &mut W,
+    m: &ControlMessage,
+) -> std::io::Result<()> {
     let bytes = m
         .encode()
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;

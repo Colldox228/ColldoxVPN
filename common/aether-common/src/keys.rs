@@ -28,7 +28,10 @@ mod tests {
     fn matches_wireguard_test_vector() {
         // RFC 7748 §6.1 Alice's key pair.
         let sk = Secret32::from_base64("dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=").unwrap();
-        assert_eq!(wg_public_key(&sk).to_base64(), "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=");
+        assert_eq!(
+            wg_public_key(&sk).to_base64(),
+            "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
+        );
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! Shared building blocks for AetherVPN binaries.
 
+pub mod addr;
+pub mod api;
 pub mod keys;
 pub mod logging;
 pub mod profile;

@@ -5,8 +5,10 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use aether_common::{Key32, Profile, Secret32, ServerEntry, TransportKind};
-use aether_netadapt::{diagnose, CandidateKey, Diagnosis, FailureKind, ProbeOutcome, ProbeReport, ProbeResult, Verdict};
-use avp_transport::{ClientSettings, ConnectError, Identity, KeyPin};
+use aether_netadapt::{
+    diagnose, CandidateKey, Diagnosis, FailureKind, ProbeOutcome, ProbeReport, ProbeResult, Verdict,
+};
+use avp_transport::{Binding, ClientSettings, ConnectError, Identity, KeyPin};
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
 use serde::Serialize;
@@ -18,7 +20,12 @@ pub async fn resolve(host: &str, port: u16) -> Result<SocketAddr, FailureKind> {
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         return Ok(SocketAddr::new(ip, port));
     }
-    match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host, port))).await {
+    match tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio::net::lookup_host((host, port)),
+    )
+    .await
+    {
         Ok(Ok(mut addrs)) => addrs.next().ok_or(FailureKind::DnsFailure),
         _ => Err(FailureKind::DnsFailure),
     }
@@ -45,7 +52,13 @@ pub async fn wireguard_handshake(
     psk: &Secret32,
     timeout: Duration,
 ) -> Result<Duration, FailureKind> {
-    let local: SocketAddr = if server.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }.parse().unwrap();
+    let local: SocketAddr = if server.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    }
+    .parse()
+    .unwrap();
     let sock = UdpSocket::bind(local).await.map_err(|e| io_kind(&e))?;
     sock.connect(server).await.map_err(|e| io_kind(&e))?;
     let mut tunn = Tunn::new(
@@ -74,7 +87,9 @@ pub async fn wireguard_handshake(
     match tunn.decapsulate(None, &rbuf[..n], &mut out) {
         TunnResult::WriteToNetwork(_) | TunnResult::Done => Ok(rtt),
         // A cookie reply means the server is under load (WireGuard DoS mitigation).
-        TunnResult::Err(boringtun::noise::errors::WireGuardError::UnderLoad) => Err(FailureKind::RateLimited),
+        TunnResult::Err(boringtun::noise::errors::WireGuardError::UnderLoad) => {
+            Err(FailureKind::RateLimited)
+        }
         _ => Err(FailureKind::ProtocolError),
     }
 }
@@ -84,7 +99,9 @@ pub fn connect_error_kind(e: &ConnectError) -> FailureKind {
 }
 
 /// Authenticated AVP probe session: handshake + `pings` PINGs.
+/// Returns (median RTT ms, loss ratio).
 pub async fn avp_probe(
+    binding: Binding,
     server: SocketAddr,
     pins: Vec<KeyPin>,
     identity: &Identity,
@@ -93,11 +110,14 @@ pub async fn avp_probe(
     let mut cs = ClientSettings::new(server, pins);
     cs.probe_only = true;
     cs.connect_timeout = Duration::from_secs(5);
-    let sess = avp_transport::connect(&cs, identity, None).await.map_err(|e| connect_error_kind(&e))?;
+    let sess = avp_transport::connect_any(binding, &cs, identity, None)
+        .await
+        .map_err(|e| connect_error_kind(&e))?;
     // The data plane must run so control-stream PONGs are processed.
     let (tun, _h) = avp_transport::packet_io::mem::pair(1);
     let runner = sess.clone();
     let task = tokio::spawn(async move { runner.run(std::sync::Arc::new(tun)).await });
+    tokio::task::yield_now().await;
     let mut rtts = Vec::new();
     for _ in 0..pings {
         if let Some(r) = sess.ping(Duration::from_millis(1500)).await {
@@ -116,8 +136,12 @@ pub async fn avp_probe(
     Ok((median, loss))
 }
 
-fn pins_of(server: &ServerEntry) -> Vec<KeyPin> {
-    server.avp.as_ref().map(|a| a.pins.iter().filter_map(|p| KeyPin::from_hex(p)).collect()).unwrap_or_default()
+pub fn pins_of(server: &ServerEntry) -> Vec<KeyPin> {
+    server
+        .avp
+        .as_ref()
+        .map(|a| a.pins.iter().filter_map(|p| KeyPin::from_hex(p)).collect())
+        .unwrap_or_default()
 }
 
 /// Whether the device has a default route (Linux).
@@ -141,7 +165,8 @@ pub struct FullReport {
 }
 
 pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) -> FullReport {
-    let identity = Identity::from_seed(profile.avp_key_seed.expose(), "aether-device").expect("valid seed");
+    let identity =
+        Identity::from_seed(profile.avp_key_seed.expose(), "aether-device").expect("valid seed");
     let mut probes = Vec::new();
     let mut dns_failed = Vec::new();
     for server in &profile.servers {
@@ -161,7 +186,10 @@ pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) ->
         for t in all {
             let key = CandidateKey::new(&server.id, t.as_str());
             if !allowed.contains(&t) {
-                probes.push(ProbeResult { key, outcome: ProbeOutcome::NotAllowed });
+                probes.push(ProbeResult {
+                    key,
+                    outcome: ProbeOutcome::NotAllowed,
+                });
                 continue;
             }
             let outcome = match probe_one(profile, server, t, &identity).await {
@@ -185,23 +213,47 @@ pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) ->
     FullReport { report, diagnosis }
 }
 
-async fn probe_one(profile: &Profile, server: &ServerEntry, t: TransportKind, identity: &Identity) -> Result<f64, FailureKind> {
+async fn probe_one(
+    profile: &Profile,
+    server: &ServerEntry,
+    t: TransportKind,
+    identity: &Identity,
+) -> Result<f64, FailureKind> {
     match t {
         TransportKind::Wireguard => {
             let wg = server.wg.as_ref().ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, wg.port).await?;
-            let rtt = wireguard_handshake(addr, &profile.wg_private_key, &wg.public_key, &profile.wg_preshared_key, Duration::from_secs(4)).await?;
+            let rtt = wireguard_handshake(
+                addr,
+                &profile.wg_private_key,
+                &wg.public_key,
+                &profile.wg_preshared_key,
+                Duration::from_secs(4),
+            )
+            .await?;
             Ok(rtt.as_secs_f64() * 1000.0)
         }
         TransportKind::AvpQuic => {
-            let port = server.avp.as_ref().and_then(|a| a.quic_port).ok_or(FailureKind::LocalError)?;
+            let port = server
+                .avp
+                .as_ref()
+                .and_then(|a| a.quic_port)
+                .ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, port).await?;
-            avp_probe(addr, pins_of(server), identity, 5).await.map(|(rtt, _)| rtt)
+            avp_probe(Binding::Quic, addr, pins_of(server), identity, 5)
+                .await
+                .map(|(rtt, _)| rtt)
         }
         TransportKind::AvpTls => {
-            let port = server.avp.as_ref().and_then(|a| a.tls_port).ok_or(FailureKind::LocalError)?;
+            let port = server
+                .avp
+                .as_ref()
+                .and_then(|a| a.tls_port)
+                .ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, port).await?;
-            crate::tls_probe(addr, pins_of(server), identity).await
+            avp_probe(Binding::Tls, addr, pins_of(server), identity, 5)
+                .await
+                .map(|(rtt, _)| rtt)
         }
     }
 }

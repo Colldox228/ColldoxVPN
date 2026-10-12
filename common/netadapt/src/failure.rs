@@ -60,10 +60,10 @@ impl FailureKind {
     pub fn scope(self) -> Scope {
         use FailureKind::*;
         match self {
-            Timeout | NetworkUnreachable | DnsFailure | Refused | Interrupted | Reset | IdleTimeout => Scope::Path,
-            RateLimited | ServerFull | ServerShutdown | SessionExpired | InternalError | ProtocolError => {
-                Scope::ServerTransient
-            }
+            Timeout | NetworkUnreachable | DnsFailure | Refused | Interrupted | Reset
+            | IdleTimeout => Scope::Path,
+            RateLimited | ServerFull | ServerShutdown | SessionExpired | InternalError
+            | ProtocolError => Scope::ServerTransient,
             PinMismatch | Incompatible | PolicyDenied => Scope::ServerPermanent,
             AuthFailed | Revoked | Replaced => Scope::Account,
             LocalError => Scope::Local,
@@ -71,7 +71,10 @@ impl FailureKind {
     }
 
     pub fn is_permanent(self) -> bool {
-        matches!(self.scope(), Scope::ServerPermanent | Scope::Account | Scope::Local)
+        matches!(
+            self.scope(),
+            Scope::ServerPermanent | Scope::Account | Scope::Local
+        )
     }
 
     /// Maps the stable identifiers produced by transports (`ConnectError::kind`,
@@ -110,10 +113,22 @@ mod tests {
     #[test]
     fn identifiers_map_to_expected_scopes() {
         assert_eq!(FailureKind::from_identifier("timeout").scope(), Scope::Path);
-        assert_eq!(FailureKind::from_identifier("DEVICE_REVOKED").scope(), Scope::Account);
-        assert_eq!(FailureKind::from_identifier("pin_mismatch").scope(), Scope::ServerPermanent);
-        assert_eq!(FailureKind::from_identifier("SERVER_FULL").scope(), Scope::ServerTransient);
-        assert_eq!(FailureKind::from_identifier("something new"), FailureKind::ProtocolError);
+        assert_eq!(
+            FailureKind::from_identifier("DEVICE_REVOKED").scope(),
+            Scope::Account
+        );
+        assert_eq!(
+            FailureKind::from_identifier("pin_mismatch").scope(),
+            Scope::ServerPermanent
+        );
+        assert_eq!(
+            FailureKind::from_identifier("SERVER_FULL").scope(),
+            Scope::ServerTransient
+        );
+        assert_eq!(
+            FailureKind::from_identifier("something new"),
+            FailureKind::ProtocolError
+        );
         assert!(FailureKind::Revoked.is_permanent());
         assert!(!FailureKind::Timeout.is_permanent());
     }

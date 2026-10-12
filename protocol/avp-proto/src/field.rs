@@ -66,7 +66,11 @@ pub struct FieldIter<'a> {
 
 impl<'a> FieldIter<'a> {
     pub fn new(body: &'a [u8]) -> Self {
-        Self { buf: body, count: 0, failed: false }
+        Self {
+            buf: body,
+            count: 0,
+            failed: false,
+        }
     }
 }
 
@@ -93,7 +97,11 @@ impl<'a> Iterator for FieldIter<'a> {
             }
             let (value, tail) = rest.split_at(len);
             self.buf = tail;
-            Ok(RawField { id: raw_id & !CRITICAL_BIT, critical: raw_id & CRITICAL_BIT != 0, value })
+            Ok(RawField {
+                id: raw_id & !CRITICAL_BIT,
+                critical: raw_id & CRITICAL_BIT != 0,
+                value,
+            })
         })();
         if res.is_err() {
             self.failed = true;
@@ -125,9 +133,10 @@ impl Seen {
 // ---- value decoders -------------------------------------------------------
 
 fn exact<const N: usize>(f: &RawField<'_>) -> Result<[u8; N], DecodeError> {
-    f.value
-        .try_into()
-        .map_err(|_| DecodeError::BadFieldLength { field: f.id, len: f.value.len() })
+    f.value.try_into().map_err(|_| DecodeError::BadFieldLength {
+        field: f.id,
+        len: f.value.len(),
+    })
 }
 
 pub(crate) fn get_u8(f: &RawField<'_>) -> Result<u8, DecodeError> {
@@ -153,7 +162,10 @@ pub(crate) fn get_bytes<const N: usize>(f: &RawField<'_>) -> Result<[u8; N], Dec
 /// UTF-8 text without control characters (safe to log and display).
 pub(crate) fn get_text(f: &RawField<'_>, min: usize, max: usize) -> Result<String, DecodeError> {
     if f.value.len() < min || f.value.len() > max {
-        return Err(DecodeError::BadFieldLength { field: f.id, len: f.value.len() });
+        return Err(DecodeError::BadFieldLength {
+            field: f.id,
+            len: f.value.len(),
+        });
     }
     let s = std::str::from_utf8(f.value).map_err(|_| DecodeError::BadFieldValue(f.id))?;
     if s.chars().any(char::is_control) {
@@ -164,8 +176,12 @@ pub(crate) fn get_text(f: &RawField<'_>, min: usize, max: usize) -> Result<Strin
 
 pub(crate) fn get_ip(f: &RawField<'_>) -> Result<IpAddr, DecodeError> {
     match f.value.len() {
-        4 => Ok(IpAddr::V4(Ipv4Addr::from(<[u8; 4]>::try_from(f.value).unwrap()))),
-        16 => Ok(IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(f.value).unwrap()))),
+        4 => Ok(IpAddr::V4(Ipv4Addr::from(
+            <[u8; 4]>::try_from(f.value).unwrap(),
+        ))),
+        16 => Ok(IpAddr::V6(Ipv6Addr::from(
+            <[u8; 16]>::try_from(f.value).unwrap(),
+        ))),
         len => Err(DecodeError::BadFieldLength { field: f.id, len }),
     }
 }
@@ -244,8 +260,22 @@ mod tests {
         let body = w.into_body();
         let fields: Vec<_> = FieldIter::new(&body).collect::<Result<_, _>>().unwrap();
         assert_eq!(fields.len(), 2);
-        assert_eq!(fields[0], RawField { id: 5, critical: false, value: &[1, 2, 3, 4] });
-        assert_eq!(fields[1], RawField { id: 0x123, critical: true, value: &[] });
+        assert_eq!(
+            fields[0],
+            RawField {
+                id: 5,
+                critical: false,
+                value: &[1, 2, 3, 4]
+            }
+        );
+        assert_eq!(
+            fields[1],
+            RawField {
+                id: 0x123,
+                critical: true,
+                value: &[]
+            }
+        );
     }
 
     #[test]
@@ -276,11 +306,23 @@ mod tests {
 
     #[test]
     fn text_rejects_control_chars_and_bad_utf8() {
-        let f = RawField { id: 3, critical: false, value: b"ok\nno" };
+        let f = RawField {
+            id: 3,
+            critical: false,
+            value: b"ok\nno",
+        };
         assert!(get_text(&f, 0, 64).is_err());
-        let f = RawField { id: 3, critical: false, value: &[0xff, 0xfe] };
+        let f = RawField {
+            id: 3,
+            critical: false,
+            value: &[0xff, 0xfe],
+        };
         assert!(get_text(&f, 0, 64).is_err());
-        let f = RawField { id: 3, critical: false, value: "привет".as_bytes() };
+        let f = RawField {
+            id: 3,
+            critical: false,
+            value: "привет".as_bytes(),
+        };
         assert_eq!(get_text(&f, 0, 64).unwrap(), "привет");
     }
 }

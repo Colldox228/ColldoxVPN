@@ -16,7 +16,12 @@ struct MapRegistry(RwLock<HashMap<KeyPin, AuthDecision>>);
 
 impl DeviceRegistry for MapRegistry {
     fn authorize(&self, pin: &KeyPin) -> AuthDecision {
-        self.0.read().unwrap().get(pin).cloned().unwrap_or(AuthDecision::Unknown)
+        self.0
+            .read()
+            .unwrap()
+            .get(pin)
+            .cloned()
+            .unwrap_or(AuthDecision::Unknown)
     }
 }
 
@@ -42,7 +47,10 @@ struct Lab {
 }
 
 fn init_tracing() {
-    let _ = tracing_subscriber::fmt().with_env_filter("avp_transport=debug").with_test_writer().try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("avp_transport=debug")
+        .with_test_writer()
+        .try_init();
 }
 
 async fn lab_with(mut settings: ServerSettings) -> Lab {
@@ -57,7 +65,13 @@ async fn lab_with(mut settings: ServerSettings) -> Lab {
     let addr = server.local_addr().unwrap();
     let s = server.clone();
     tokio::spawn(async move { s.run().await });
-    Lab { server, server_id, server_tun, registry, addr }
+    Lab {
+        server,
+        server_id,
+        server_tun,
+        registry,
+        addr,
+    }
 }
 
 async fn lab() -> Lab {
@@ -103,15 +117,29 @@ async fn packets_flow_both_ways() {
     let run = tokio::spawn(async move { s2.run(Arc::new(ctun)).await });
 
     // Client → server.
-    let up = v4_packet(Ipv4Addr::new(10, 67, 0, 5), Ipv4Addr::new(1, 1, 1, 1), b"hello upstream");
+    let up = v4_packet(
+        Ipv4Addr::new(10, 67, 0, 5),
+        Ipv4Addr::new(1, 1, 1, 1),
+        b"hello upstream",
+    );
     chandle.inject.send(up.clone()).await.unwrap();
-    let got = timeout(Duration::from_secs(3), lab.server_tun.delivered.recv()).await.unwrap().unwrap();
+    let got = timeout(Duration::from_secs(3), lab.server_tun.delivered.recv())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(got, up);
 
     // Server → client.
-    let down = v4_packet(Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(10, 67, 0, 5), b"hello downstream");
+    let down = v4_packet(
+        Ipv4Addr::new(1, 1, 1, 1),
+        Ipv4Addr::new(10, 67, 0, 5),
+        b"hello downstream",
+    );
     lab.server_tun.inject.send(down.clone()).await.unwrap();
-    let got = timeout(Duration::from_secs(3), chandle.delivered.recv()).await.unwrap().unwrap();
+    let got = timeout(Duration::from_secs(3), chandle.delivered.recv())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(got, down);
 
     // RTT via PING.
@@ -148,27 +176,68 @@ async fn spoofed_source_is_dropped() {
     tokio::spawn(async move { s2.run(Arc::new(ctun)).await });
 
     // Source address of another device.
-    let spoof = v4_packet(Ipv4Addr::new(10, 67, 0, 99), Ipv4Addr::new(1, 1, 1, 1), b"x");
+    let spoof = v4_packet(
+        Ipv4Addr::new(10, 67, 0, 99),
+        Ipv4Addr::new(1, 1, 1, 1),
+        b"x",
+    );
     chandle.inject.send(spoof).await.unwrap();
     let legit = v4_packet(Ipv4Addr::new(10, 67, 0, 6), Ipv4Addr::new(1, 1, 1, 1), b"y");
     chandle.inject.send(legit.clone()).await.unwrap();
-    let got = timeout(Duration::from_secs(3), lab.server_tun.delivered.recv()).await.unwrap().unwrap();
+    let got = timeout(Duration::from_secs(3), lab.server_tun.delivered.recv())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(got, legit, "only the legitimate packet reaches the TUN");
-    assert_eq!(lab.server.metrics().drop_spoofed.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(
+        lab.server
+            .metrics()
+            .drop_spoofed
+            .load(std::sync::atomic::Ordering::Relaxed),
+        1
+    );
 }
 
 #[tokio::test]
 async fn unknown_and_revoked_devices_are_rejected_with_codes() {
     let lab = lab().await;
     let stranger = Identity::generate().unwrap();
-    let err = connect(&client_settings(&lab), &stranger, None).await.err().unwrap();
-    assert!(matches!(err, ConnectError::Rejected { code: ErrorCode::AuthFailed, .. }), "{err:?}");
+    let err = connect(&client_settings(&lab), &stranger, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            err,
+            ConnectError::Rejected {
+                code: ErrorCode::AuthFailed,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
     assert_eq!(err.retry_class(), RetryClass::Permanent);
 
     let revoked = Identity::generate().unwrap();
-    lab.registry.0.write().unwrap().insert(revoked.pin(), AuthDecision::Revoked);
-    let err = connect(&client_settings(&lab), &revoked, None).await.err().unwrap();
-    assert!(matches!(err, ConnectError::Rejected { code: ErrorCode::DeviceRevoked, .. }), "{err:?}");
+    lab.registry
+        .0
+        .write()
+        .unwrap()
+        .insert(revoked.pin(), AuthDecision::Revoked);
+    let err = connect(&client_settings(&lab), &revoked, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            err,
+            ConnectError::Rejected {
+                code: ErrorCode::DeviceRevoked,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
@@ -196,14 +265,38 @@ async fn revocation_kicks_live_session() {
     let s2 = sess.clone();
     let run = tokio::spawn(async move { s2.run(Arc::new(ctun)).await });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    lab.registry.0.write().unwrap().insert(id.pin(), AuthDecision::Revoked);
-    assert!(lab.server.kick_device("tablet", ErrorCode::DeviceRevoked, "revoked by admin"));
+    lab.registry
+        .0
+        .write()
+        .unwrap()
+        .insert(id.pin(), AuthDecision::Revoked);
+    assert!(lab
+        .server
+        .kick_device("tablet", ErrorCode::DeviceRevoked, "revoked by admin"));
     let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::DeviceRevoked, .. }), "{end:?}");
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::DeviceRevoked,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
     assert_eq!(end.retry_class(), RetryClass::Permanent);
     // Reconnect is refused.
-    let err = connect(&client_settings(&lab), &id, None).await.err().unwrap();
-    assert!(matches!(err, ConnectError::Rejected { code: ErrorCode::DeviceRevoked, .. }));
+    let err = connect(&client_settings(&lab), &id, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(
+        err,
+        ConnectError::Rejected {
+            code: ErrorCode::DeviceRevoked,
+            ..
+        }
+    ));
 }
 
 #[tokio::test]
@@ -216,16 +309,38 @@ async fn newer_session_replaces_older_one() {
     let f2 = first.clone();
     let run1 = tokio::spawn(async move { f2.run(Arc::new(t1)).await });
     let second = connect(&client_settings(&lab), &id, None).await.unwrap();
-    let end = timeout(Duration::from_secs(3), run1).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::SessionReplaced, .. }), "{end:?}");
+    let end = timeout(Duration::from_secs(3), run1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::SessionReplaced,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
     assert_eq!(lab.server.session_count(), 1);
     // Traffic to the device address now goes to the second session.
     let (t2, mut h2) = mem::pair(8);
     let s2 = second.clone();
     tokio::spawn(async move { s2.run(Arc::new(t2)).await });
-    let down = v4_packet(Ipv4Addr::new(8, 8, 8, 8), Ipv4Addr::new(10, 67, 0, 9), b"to second");
+    let down = v4_packet(
+        Ipv4Addr::new(8, 8, 8, 8),
+        Ipv4Addr::new(10, 67, 0, 9),
+        b"to second",
+    );
     lab.server_tun.inject.send(down.clone()).await.unwrap();
-    assert_eq!(timeout(Duration::from_secs(3), h2.delivered.recv()).await.unwrap().unwrap(), down);
+    assert_eq!(
+        timeout(Duration::from_secs(3), h2.delivered.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        down
+    );
 }
 
 #[tokio::test]
@@ -244,20 +359,35 @@ async fn probe_session_measures_without_tunnel() {
     for _ in 0..3 {
         assert!(sess.ping(Duration::from_secs(2)).await.is_some());
     }
-    assert_eq!(lab.server.session_count(), 0, "probe sessions do not occupy the table");
+    assert_eq!(
+        lab.server.session_count(),
+        0,
+        "probe sessions do not occupy the table"
+    );
 }
 
 #[tokio::test]
 async fn server_full_is_transient_with_retry_after() {
-    let lab = lab_with(ServerSettings { max_sessions: 1, ..Default::default() }).await;
+    let lab = lab_with(ServerSettings {
+        max_sessions: 1,
+        ..Default::default()
+    })
+    .await;
     let a = Identity::generate().unwrap();
     let b = Identity::generate().unwrap();
     lab.registry.allow(&a, "a", 11);
     lab.registry.allow(&b, "b", 12);
     let _sa = connect(&client_settings(&lab), &a, None).await.unwrap();
-    let err = connect(&client_settings(&lab), &b, None).await.err().unwrap();
+    let err = connect(&client_settings(&lab), &b, None)
+        .await
+        .err()
+        .unwrap();
     match err {
-        ConnectError::Rejected { code: ErrorCode::ServerFull, retry_after, .. } => {
+        ConnectError::Rejected {
+            code: ErrorCode::ServerFull,
+            retry_after,
+            ..
+        } => {
             assert_eq!(retry_after, Some(Duration::from_secs(30)));
         }
         other => panic!("{other:?}"),
@@ -276,13 +406,27 @@ async fn graceful_shutdown_notifies_clients() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     lab.server.shutdown(Duration::from_secs(5)).await;
     let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::ServerShutdown, .. }), "{end:?}");
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::ServerShutdown,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
     assert_eq!(end.retry_class(), RetryClass::Transient);
 }
 
 #[tokio::test]
 async fn handshake_rate_limit_refuses_bursts() {
-    let lab = lab_with(ServerSettings { handshake_burst: 2, handshakes_per_minute: 1, ..Default::default() }).await;
+    let lab = lab_with(ServerSettings {
+        handshake_burst: 2,
+        handshakes_per_minute: 1,
+        ..Default::default()
+    })
+    .await;
     let id = Identity::generate().unwrap();
     lab.registry.allow(&id, "phone", 14);
     let cs = client_settings(&lab);
@@ -290,7 +434,13 @@ async fn handshake_rate_limit_refuses_bursts() {
     connect(&cs, &id, None).await.unwrap();
     let err = connect(&cs, &id, None).await.err().unwrap();
     assert!(matches!(err, ConnectError::Refused), "{err:?}");
-    assert!(lab.server.metrics().refused_rate_limit.load(std::sync::atomic::Ordering::Relaxed) >= 1);
+    assert!(
+        lab.server
+            .metrics()
+            .refused_rate_limit
+            .load(std::sync::atomic::Ordering::Relaxed)
+            >= 1
+    );
 }
 
 #[tokio::test]
@@ -306,9 +456,19 @@ async fn migration_to_new_socket_keeps_session() {
 
     let new_sock = avp_transport::net::bind_udp("127.0.0.1:0".parse().unwrap()).unwrap();
     sess.rebind(new_sock).unwrap();
-    let pkt = v4_packet(Ipv4Addr::new(10, 67, 0, 15), Ipv4Addr::new(9, 9, 9, 9), b"after migration");
+    let pkt = v4_packet(
+        Ipv4Addr::new(10, 67, 0, 15),
+        Ipv4Addr::new(9, 9, 9, 9),
+        b"after migration",
+    );
     h.inject.send(pkt.clone()).await.unwrap();
-    assert_eq!(timeout(Duration::from_secs(3), lab.server_tun.delivered.recv()).await.unwrap().unwrap(), pkt);
+    assert_eq!(
+        timeout(Duration::from_secs(3), lab.server_tun.delivered.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        pkt
+    );
     let after = lab.server.sessions()[0].remote;
     assert_ne!(before.port(), after.port(), "server follows the new path");
     assert_eq!(sess.stats().migrations, 1);

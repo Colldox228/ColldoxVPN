@@ -21,7 +21,8 @@ impl Secret32 {
 
     pub fn random() -> Self {
         let mut b = [0u8; 32];
-        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).expect("system RNG");
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b)
+            .expect("system RNG");
         Secret32(b)
     }
 
@@ -55,7 +56,8 @@ impl Serialize for Secret32 {
 impl<'de> Deserialize<'de> for Secret32 {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = zeroize::Zeroizing::new(String::deserialize(d)?);
-        Secret32::from_base64(&s).ok_or_else(|| serde::de::Error::custom("expected base64 of 32 bytes"))
+        Secret32::from_base64(&s)
+            .ok_or_else(|| serde::de::Error::custom("expected base64 of 32 bytes"))
     }
 }
 
@@ -94,7 +96,8 @@ impl Serialize for Key32 {
 impl<'de> Deserialize<'de> for Key32 {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        Key32::from_base64(&s).ok_or_else(|| serde::de::Error::custom("expected base64 of 32 bytes"))
+        Key32::from_base64(&s)
+            .ok_or_else(|| serde::de::Error::custom("expected base64 of 32 bytes"))
     }
 }
 

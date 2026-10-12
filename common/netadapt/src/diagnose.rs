@@ -10,8 +10,12 @@ use crate::score::CandidateKey;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum ProbeOutcome {
-    Ok { rtt_ms: f64 },
-    Failed { kind: FailureKind },
+    Ok {
+        rtt_ms: f64,
+    },
+    Failed {
+        kind: FailureKind,
+    },
     /// Present in the profile but not allowed by the administrator's policy.
     NotAllowed,
 }
@@ -85,7 +89,9 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
     });
     let recommendation = working.first().map(|w| w.0.clone());
     let any = |k: FailureKind| blocked.iter().any(|(_, f)| *f == k);
-    let all_blocked_are = |pred: &dyn Fn(FailureKind) -> bool| !blocked.is_empty() && blocked.iter().all(|(_, f)| pred(*f));
+    let all_blocked_are = |pred: &dyn Fn(FailureKind) -> bool| {
+        !blocked.is_empty() && blocked.iter().all(|(_, f)| pred(*f))
+    };
 
     let verdict = if !r.network_available {
         Verdict::NoNetwork
@@ -104,16 +110,32 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
         let udp_ok = working.iter().any(|(k, _)| k.is_udp());
         if blocked.is_empty() {
             Verdict::Ok
-        } else if tcp_ok && !udp_ok && !udp_failed.is_empty() && udp_failed.iter().all(|(_, f)| *f == FailureKind::Timeout) {
+        } else if tcp_ok
+            && !udp_ok
+            && !udp_failed.is_empty()
+            && udp_failed.iter().all(|(_, f)| *f == FailureKind::Timeout)
+        {
             Verdict::UdpBlocked
         } else {
             Verdict::PartiallyBlocked
         }
-    } else if r.probes.iter().all(|p| p.outcome == ProbeOutcome::NotAllowed) && !r.probes.is_empty() {
+    } else if r
+        .probes
+        .iter()
+        .all(|p| p.outcome == ProbeOutcome::NotAllowed)
+        && !r.probes.is_empty()
+    {
         Verdict::PolicyRestricted
-    } else if !r.dns_failed_servers.is_empty() && all_blocked_are(&|f| matches!(f, FailureKind::DnsFailure | FailureKind::Timeout)) {
+    } else if !r.dns_failed_servers.is_empty()
+        && all_blocked_are(&|f| matches!(f, FailureKind::DnsFailure | FailureKind::Timeout))
+    {
         Verdict::DnsFailure
-    } else if all_blocked_are(&|f| matches!(f, FailureKind::RateLimited | FailureKind::ServerFull | FailureKind::ServerShutdown)) {
+    } else if all_blocked_are(&|f| {
+        matches!(
+            f,
+            FailureKind::RateLimited | FailureKind::ServerFull | FailureKind::ServerShutdown
+        )
+    }) {
         Verdict::ServerBusy
     } else if any(FailureKind::Interrupted) {
         Verdict::HandshakeInterrupted
@@ -122,5 +144,11 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
     } else {
         Verdict::ServerUnreachable
     };
-    Diagnosis { verdict, working: working.into_iter().map(|w| w.0).collect(), blocked, not_allowed, recommendation }
+    Diagnosis {
+        verdict,
+        working: working.into_iter().map(|w| w.0).collect(),
+        blocked,
+        not_allowed,
+        recommendation,
+    }
 }

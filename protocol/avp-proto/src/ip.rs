@@ -128,7 +128,9 @@ pub fn packet_too_big(orig: &[u8], info: &IpInfo, mtu: u16, from: IpAddr) -> Opt
 }
 
 fn is_icmp_error(orig: &[u8], info: &IpInfo) -> bool {
-    let Some(&t) = orig.get(info.header_len) else { return false };
+    let Some(&t) = orig.get(info.header_len) else {
+        return false;
+    };
     match info.protocol {
         PROTO_ICMP => matches!(t, 3 | 4 | 5 | 11 | 12),
         PROTO_ICMPV6 => t < 128,
@@ -183,7 +185,13 @@ fn ptb_v6(orig: &[u8], info: &IpInfo, mtu: u16, src: Ipv6Addr, dst: Ipv6Addr) ->
     p.extend_from_slice(quote);
     let pseudo_len = (icmp_len as u32).to_be_bytes();
     let pseudo_nh = [0, 0, 0, PROTO_ICMPV6];
-    let cs = checksum(&[&src.octets(), &dst.octets(), &pseudo_len, &pseudo_nh, &p[40..]]);
+    let cs = checksum(&[
+        &src.octets(),
+        &dst.octets(),
+        &pseudo_len,
+        &pseudo_nh,
+        &p[40..],
+    ]);
     p[42..44].copy_from_slice(&cs.to_be_bytes());
     Some(p)
 }
@@ -195,7 +203,20 @@ pub(crate) mod tests {
     /// Builds a minimal valid IPv4 UDP packet (no payload checksum).
     pub fn v4_packet(src: [u8; 4], dst: [u8; 4], payload_len: usize, df: bool) -> Vec<u8> {
         let total = 20 + 8 + payload_len;
-        let mut p = vec![0x45, 0, 0, 0, 0, 0, if df { 0x40 } else { 0 }, 0, 64, 17, 0, 0];
+        let mut p = vec![
+            0x45,
+            0,
+            0,
+            0,
+            0,
+            0,
+            if df { 0x40 } else { 0 },
+            0,
+            64,
+            17,
+            0,
+            0,
+        ];
         p[2..4].copy_from_slice(&(total as u16).to_be_bytes());
         p.extend_from_slice(&src);
         p.extend_from_slice(&dst);

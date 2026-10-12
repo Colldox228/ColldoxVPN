@@ -3,7 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::client::{connect, ClientSession, ClientSettings, ClientStats, ConnectError, SessionEnd};
+use crate::client::{
+    connect, ClientSession, ClientSettings, ClientStats, ConnectError, SessionEnd,
+};
 use crate::identity::Identity;
 use crate::packet_io::PacketIo;
 use crate::stream::{connect_stream, StreamClientSession};
@@ -30,8 +32,12 @@ pub async fn connect_any(
     socket: Option<std::net::UdpSocket>,
 ) -> Result<AnySession, ConnectError> {
     match binding {
-        Binding::Quic => connect(settings, identity, socket).await.map(AnySession::Quic),
-        Binding::Tls => connect_stream(settings, identity).await.map(AnySession::Tls),
+        Binding::Quic => connect(settings, identity, socket)
+            .await
+            .map(AnySession::Quic),
+        Binding::Tls => connect_stream(settings, identity)
+            .await
+            .map(AnySession::Tls),
     }
 }
 

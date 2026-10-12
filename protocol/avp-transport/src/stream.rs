@@ -137,7 +137,12 @@ pub(crate) async fn accept_loop<T: PacketIo>(
     }
 }
 
-async fn send_error<W: AsyncWrite + Unpin>(w: &mut W, code: ErrorCode, reason: &str, retry_after: Option<Duration>) {
+async fn send_error<W: AsyncWrite + Unpin>(
+    w: &mut W,
+    code: ErrorCode,
+    reason: &str,
+    retry_after: Option<Duration>,
+) {
     let msg = ControlMessage::Error(CloseInfo {
         code,
         reason: Some(reason.chars().take(200).collect()),
@@ -167,46 +172,81 @@ async fn handle_tcp<T: PacketIo>(
     }
     let mut pending = Pending(&sh.pending, false);
     let _ = tcp.set_nodelay(true);
-    let mut tls = match tokio::time::timeout(sh.settings.handshake_timeout, acceptor.accept(tcp)).await {
-        Ok(Ok(t)) => t,
-        Ok(Err(e)) => {
-            sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
-            return Err(format!("TLS: {e}"));
-        }
-        Err(_) => {
-            sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
-            return Err("TLS handshake timeout".into());
-        }
-    };
-    let pin = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).and_then(|c| cert_pin(c).ok());
+    let mut tls =
+        match tokio::time::timeout(sh.settings.handshake_timeout, acceptor.accept(tcp)).await {
+            Ok(Ok(t)) => t,
+            Ok(Err(e)) => {
+                sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
+                return Err(format!("TLS: {e}"));
+            }
+            Err(_) => {
+                sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
+                return Err("TLS handshake timeout".into());
+            }
+        };
+    let pin = tls
+        .get_ref()
+        .1
+        .peer_certificates()
+        .and_then(|c| c.first())
+        .and_then(|c| cert_pin(c).ok());
     let grant = match pin.map(|p| sh.registry.authorize(&p)) {
         Some(AuthDecision::Allow(g)) => g,
         Some(AuthDecision::Revoked) => {
             sh.metrics.auth_revoked.fetch_add(1, Ordering::Relaxed);
             sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
-            send_error(&mut tls, ErrorCode::DeviceRevoked, "access for this device was revoked", None).await;
+            send_error(
+                &mut tls,
+                ErrorCode::DeviceRevoked,
+                "access for this device was revoked",
+                None,
+            )
+            .await;
             return Err("revoked".into());
         }
         _ => {
             sh.metrics.auth_unknown.fetch_add(1, Ordering::Relaxed);
             sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
-            send_error(&mut tls, ErrorCode::AuthFailed, "device is not registered on this server", None).await;
+            send_error(
+                &mut tls,
+                ErrorCode::AuthFailed,
+                "device is not registered on this server",
+                None,
+            )
+            .await;
             return Err("unknown device".into());
         }
     };
-    let hello = match tokio::time::timeout(sh.settings.hello_timeout, read_record(&mut tls, Binding::Stream)).await {
+    let hello = match tokio::time::timeout(
+        sh.settings.hello_timeout,
+        read_record(&mut tls, Binding::Stream),
+    )
+    .await
+    {
         Ok(Ok(OwnedRecord::Control(ControlMessage::ClientHello(h)))) => h,
         Ok(Err(ReadError::Decode(e))) => {
             send_error(&mut tls, e.error_code(), &e.to_string(), None).await;
             return Err(e.to_string());
         }
         Ok(Ok(_)) => {
-            send_error(&mut tls, ErrorCode::ProtocolViolation, "first message must be CLIENT_HELLO", None).await;
+            send_error(
+                &mut tls,
+                ErrorCode::ProtocolViolation,
+                "first message must be CLIENT_HELLO",
+                None,
+            )
+            .await;
             return Err("bad first message".into());
         }
         Ok(Err(e)) => return Err(e.to_string()),
         Err(_) => {
-            send_error(&mut tls, ErrorCode::HelloTimeout, "CLIENT_HELLO not received in time", None).await;
+            send_error(
+                &mut tls,
+                ErrorCode::HelloTimeout,
+                "CLIENT_HELLO not received in time",
+                None,
+            )
+            .await;
             return Err("hello timeout".into());
         }
     };
@@ -229,17 +269,30 @@ async fn handle_tcp<T: PacketIo>(
         ipv4: params.ipv4,
         ipv6: params.ipv6,
         mtu: params.mtu,
-        link: Link::Stream(StreamLink { remote, out: out_tx.clone(), close_tx, rtt_us: AtomicU64::new(0) }),
+        link: Link::Stream(StreamLink {
+            remote,
+            out: out_tx.clone(),
+            close_tx,
+            rtt_us: AtomicU64::new(0),
+        }),
         started: Instant::now(),
         counters: SessionCounters::default(),
     });
     if !probe {
         if let Registration::Full = sh.register(&session) {
-            send_error(&mut tls, ErrorCode::ServerFull, "server is at capacity", Some(Duration::from_secs(30))).await;
+            send_error(
+                &mut tls,
+                ErrorCode::ServerFull,
+                "server is at capacity",
+                Some(Duration::from_secs(30)),
+            )
+            .await;
             return Err("full".into());
         }
     }
-    write_message(&mut tls, &ControlMessage::ServerHello(server_hello)).await.map_err(|e| e.to_string())?;
+    write_message(&mut tls, &ControlMessage::ServerHello(server_hello))
+        .await
+        .map_err(|e| e.to_string())?;
     sh.pending.fetch_sub(1, Ordering::Relaxed);
     pending.1 = true;
     sh.metrics.handshakes_ok.fetch_add(1, Ordering::Relaxed);
@@ -248,7 +301,11 @@ async fn handle_tcp<T: PacketIo>(
     let (mut rd, wr) = tokio::io::split(tls);
     let writer_task = tokio::spawn(writer(wr, out_rx));
     let idle = sh.settings.quic.idle_timeout;
-    let lifetime = if probe { Duration::from_secs(15) } else { sh.settings.session_lifetime.unwrap_or(Duration::MAX / 4) };
+    let lifetime = if probe {
+        Duration::from_secs(15)
+    } else {
+        sh.settings.session_lifetime.unwrap_or(Duration::MAX / 4)
+    };
     let deadline = tokio::time::sleep(lifetime);
     tokio::pin!(deadline);
     let mut window = (Instant::now(), 0u32);
@@ -343,7 +400,9 @@ fn io_to_connect_error(e: &std::io::Error, mismatch: bool, timeout: Duration) ->
         ConnectionReset | ConnectionAborted | UnexpectedEof | BrokenPipe => {
             ConnectError::Interrupted(format!("connection cut during setup ({})", e.kind()))
         }
-        NetworkUnreachable | HostUnreachable | AddrNotAvailable => ConnectError::Network(e.to_string()),
+        NetworkUnreachable | HostUnreachable | AddrNotAvailable => {
+            ConnectError::Network(e.to_string())
+        }
         _ => ConnectError::Protocol(e.to_string()),
     }
 }
@@ -360,12 +419,19 @@ pub async fn connect_stream(
         Ok(Ok(t)) => t,
     };
     let _ = tcp.set_nodelay(true);
-    let (cfg, mismatch) = tls::client_config(identity, settings.server_pins.clone()).map_err(|e| ConnectError::Config(e.to_string()))?;
+    let (cfg, mismatch) = tls::client_config(identity, settings.server_pins.clone())
+        .map_err(|e| ConnectError::Config(e.to_string()))?;
     let connector = TlsConnector::from(Arc::new(cfg));
     let name = ServerName::try_from("aethervpn").expect("static name");
     let mut tls = match tokio::time::timeout(deadline, connector.connect(name, tcp)).await {
         Err(_) => return Err(ConnectError::Timeout(deadline)),
-        Ok(Err(e)) => return Err(io_to_connect_error(&e, mismatch.load(Ordering::Relaxed), deadline)),
+        Ok(Err(e)) => {
+            return Err(io_to_connect_error(
+                &e,
+                mismatch.load(Ordering::Relaxed),
+                deadline,
+            ))
+        }
         Ok(Ok(t)) => t,
     };
     let mut caps = 0;
@@ -386,12 +452,20 @@ pub async fn connect_stream(
         software: Some(settings.software.chars().take(64).collect()),
         platform: Some(settings.platform),
     });
-    write_message(&mut tls, &hello).await.map_err(|e| io_to_connect_error(&e, false, deadline))?;
-    tls.flush().await.map_err(|e| io_to_connect_error(&e, false, deadline))?;
+    write_message(&mut tls, &hello)
+        .await
+        .map_err(|e| io_to_connect_error(&e, false, deadline))?;
+    tls.flush()
+        .await
+        .map_err(|e| io_to_connect_error(&e, false, deadline))?;
     let reply = match tokio::time::timeout(deadline, read_record(&mut tls, Binding::Stream)).await {
         Err(_) => return Err(ConnectError::Timeout(deadline)),
         Ok(Err(ReadError::Io(e))) => return Err(io_to_connect_error(&e, false, deadline)),
-        Ok(Err(ReadError::Closed)) => return Err(ConnectError::Interrupted("server closed the connection".into())),
+        Ok(Err(ReadError::Closed)) => {
+            return Err(ConnectError::Interrupted(
+                "server closed the connection".into(),
+            ))
+        }
         Ok(Err(ReadError::Decode(e))) => return Err(ConnectError::Protocol(e.to_string())),
         Ok(Ok(r)) => r,
     };
@@ -401,12 +475,19 @@ pub async fn connect_stream(
             return Err(ConnectError::Rejected {
                 code: info.code,
                 reason: info.reason.unwrap_or_default(),
-                retry_after: info.retry_after_ms.map(|ms| Duration::from_millis(u64::from(ms))),
+                retry_after: info
+                    .retry_after_ms
+                    .map(|ms| Duration::from_millis(u64::from(ms))),
             })
         }
-        other => return Err(ConnectError::Protocol(format!("unexpected reply {other:?}"))),
+        other => {
+            return Err(ConnectError::Protocol(format!(
+                "unexpected reply {other:?}"
+            )))
+        }
     };
-    crate::client::validate_server_hello(&server_hello, settings).map_err(ConnectError::Protocol)?;
+    crate::client::validate_server_hello(&server_hello, settings)
+        .map_err(ConnectError::Protocol)?;
     let (rd, wr) = tokio::io::split(tls);
     let (out, out_rx) = mpsc::channel(OUT_QUEUE);
     let writer_task = tokio::spawn(writer::<WriteHalf<TlsStream>>(wr, out_rx));
@@ -448,12 +529,13 @@ impl StreamClientSession {
         let tun_down = tun.clone();
         let down = async move {
             loop {
-                let rec = match tokio::time::timeout(idle, read_record(&mut rd, Binding::Stream)).await {
-                    Err(_) => return SessionEnd::IdleTimeout,
-                    Ok(Err(ReadError::Decode(e))) => return SessionEnd::Other(e.to_string()),
-                    Ok(Err(_)) => return SessionEnd::Reset,
-                    Ok(Ok(r)) => r,
-                };
+                let rec =
+                    match tokio::time::timeout(idle, read_record(&mut rd, Binding::Stream)).await {
+                        Err(_) => return SessionEnd::IdleTimeout,
+                        Ok(Err(ReadError::Decode(e))) => return SessionEnd::Other(e.to_string()),
+                        Ok(Err(_)) => return SessionEnd::Reset,
+                        Ok(Ok(r)) => r,
+                    };
                 match rec {
                     OwnedRecord::Datagram(d) => {
                         let Ok(Datagram::IpPacket(pkt)) = parse_datagram(&d) else {
@@ -471,17 +553,26 @@ impl StreamClientSession {
                             return SessionEnd::TunError(e.to_string());
                         }
                         me.counters.rx_packets.fetch_add(1, Ordering::Relaxed);
-                        me.counters.rx_bytes.fetch_add(pkt.len() as u64, Ordering::Relaxed);
+                        me.counters
+                            .rx_bytes
+                            .fetch_add(pkt.len() as u64, Ordering::Relaxed);
                     }
                     OwnedRecord::Control(ControlMessage::Pong(p)) => {
                         if let Some(tx) = me.pings.lock().unwrap().remove(&p.id) {
                             let _ = tx.send(());
                         }
                     }
-                    OwnedRecord::Control(ControlMessage::Close(info) | ControlMessage::Error(info)) => {
-                        return SessionEnd::Closed { code: info.code, reason: info.reason.unwrap_or_default() };
+                    OwnedRecord::Control(
+                        ControlMessage::Close(info) | ControlMessage::Error(info),
+                    ) => {
+                        return SessionEnd::Closed {
+                            code: info.code,
+                            reason: info.reason.unwrap_or_default(),
+                        };
                     }
-                    OwnedRecord::Control(_) => return SessionEnd::Other("unexpected control message".into()),
+                    OwnedRecord::Control(_) => {
+                        return SessionEnd::Other("unexpected control message".into())
+                    }
                 }
             }
         };
@@ -519,8 +610,14 @@ impl StreamClientSession {
         let keep = async move {
             loop {
                 tokio::time::sleep(keepalive).await;
-                if me.ping(keepalive.min(Duration::from_secs(10))).await.is_none()
-                    && me.ping(keepalive.min(Duration::from_secs(10))).await.is_none()
+                if me
+                    .ping(keepalive.min(Duration::from_secs(10)))
+                    .await
+                    .is_none()
+                    && me
+                        .ping(keepalive.min(Duration::from_secs(10)))
+                        .await
+                        .is_none()
                 {
                     return SessionEnd::IdleTimeout;
                 }
@@ -539,9 +636,22 @@ impl StreamClientSession {
         let (tx, rx) = oneshot::channel();
         self.pings.lock().unwrap().insert(id, tx);
         let start = Instant::now();
-        let msg = ControlMessage::Ping(Ping { id, timestamp_us: self.started.elapsed().as_micros() as u64 });
-        let sent = msg.encode().ok().is_some_and(|b| self.out.try_send(Out::Control(b)).is_ok());
-        let res = if sent { tokio::time::timeout(timeout, rx).await.ok().and_then(Result::ok) } else { None };
+        let msg = ControlMessage::Ping(Ping {
+            id,
+            timestamp_us: self.started.elapsed().as_micros() as u64,
+        });
+        let sent = msg
+            .encode()
+            .ok()
+            .is_some_and(|b| self.out.try_send(Out::Control(b)).is_ok());
+        let res = if sent {
+            tokio::time::timeout(timeout, rx)
+                .await
+                .ok()
+                .and_then(Result::ok)
+        } else {
+            None
+        };
         self.pings.lock().unwrap().remove(&id);
         res.map(|_| {
             let rtt = start.elapsed();
@@ -566,7 +676,11 @@ impl StreamClientSession {
 
     pub async fn close(&self) {
         self.closing.store(true, Ordering::Relaxed);
-        let msg = ControlMessage::Close(CloseInfo { code: ErrorCode::ClientShutdown, reason: None, retry_after_ms: None });
+        let msg = ControlMessage::Close(CloseInfo {
+            code: ErrorCode::ClientShutdown,
+            reason: None,
+            retry_after_ms: None,
+        });
         if let Ok(b) = msg.encode() {
             let _ = self.out.try_send(Out::Control(b));
         }

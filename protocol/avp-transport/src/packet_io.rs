@@ -38,7 +38,13 @@ pub mod mem {
     pub fn pair(capacity: usize) -> (MemTun, MemTunHandle) {
         let (inject, from_os) = mpsc::channel(capacity);
         let (to_os, delivered) = mpsc::channel(capacity);
-        (MemTun { from_os: Mutex::new(from_os), to_os }, MemTunHandle { inject, delivered })
+        (
+            MemTun {
+                from_os: Mutex::new(from_os),
+                to_os,
+            },
+            MemTunHandle { inject, delivered },
+        )
     }
 
     impl PacketIo for MemTun {

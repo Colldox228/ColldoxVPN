@@ -198,7 +198,10 @@ pub enum Record<'a> {
 ///
 /// Returns `Ok(None)` when more bytes are needed, otherwise the record and the
 /// number of bytes consumed. Never panics on arbitrary input.
-pub fn decode_record(buf: &[u8], binding: Binding) -> Result<Option<(Record<'_>, usize)>, DecodeError> {
+pub fn decode_record(
+    buf: &[u8],
+    binding: Binding,
+) -> Result<Option<(Record<'_>, usize)>, DecodeError> {
     let Some(h) = parse_header(buf, binding)? else {
         return Ok(None);
     };
@@ -337,8 +340,16 @@ fn put_prefix(w: &mut FieldWriter, fid: u16, p: &Prefix) -> Result<(), EncodeErr
 
 fn get_prefix(f: &RawField<'_>) -> Result<Prefix, DecodeError> {
     let (addr, len) = match f.value.len() {
-        5 => (IpAddr::V4(Ipv4Addr::from(<[u8; 4]>::try_from(&f.value[..4]).unwrap())), f.value[4]),
-        17 => (IpAddr::V6(Ipv6Addr::from(<[u8; 16]>::try_from(&f.value[..16]).unwrap())), f.value[16]),
+        5 => (
+            IpAddr::V4(Ipv4Addr::from(<[u8; 4]>::try_from(&f.value[..4]).unwrap())),
+            f.value[4],
+        ),
+        17 => (
+            IpAddr::V6(Ipv6Addr::from(
+                <[u8; 16]>::try_from(&f.value[..16]).unwrap(),
+            )),
+            f.value[16],
+        ),
         len => return Err(DecodeError::BadFieldLength { field: f.id, len }),
     };
     Prefix::new(addr, len).ok_or(DecodeError::BadFieldValue(f.id))
@@ -531,15 +542,31 @@ fn decode_server_hello(body: &[u8]) -> Result<ServerHello, DecodeError> {
             id::IPV4_ADDRESS => {
                 seen.mark(f.id)?;
                 match get_prefix(&f)? {
-                    Prefix { addr: IpAddr::V4(a), len } => m.ipv4 = Some((a, len)),
-                    _ => return Err(DecodeError::BadFieldLength { field: f.id, len: f.value.len() }),
+                    Prefix {
+                        addr: IpAddr::V4(a),
+                        len,
+                    } => m.ipv4 = Some((a, len)),
+                    _ => {
+                        return Err(DecodeError::BadFieldLength {
+                            field: f.id,
+                            len: f.value.len(),
+                        })
+                    }
                 }
             }
             id::IPV6_ADDRESS => {
                 seen.mark(f.id)?;
                 match get_prefix(&f)? {
-                    Prefix { addr: IpAddr::V6(a), len } => m.ipv6 = Some((a, len)),
-                    _ => return Err(DecodeError::BadFieldLength { field: f.id, len: f.value.len() }),
+                    Prefix {
+                        addr: IpAddr::V6(a),
+                        len,
+                    } => m.ipv6 = Some((a, len)),
+                    _ => {
+                        return Err(DecodeError::BadFieldLength {
+                            field: f.id,
+                            len: f.value.len(),
+                        })
+                    }
                 }
             }
             id::DNS_SERVER => {
@@ -575,7 +602,14 @@ fn decode_server_hello(body: &[u8]) -> Result<ServerHello, DecodeError> {
             _ => other_field(&f)?,
         }
     }
-    for req in [id::REVISION, id::SESSION_ID, id::CAPABILITIES, id::MTU, id::KEEPALIVE_MS, id::IDLE_TIMEOUT_MS] {
+    for req in [
+        id::REVISION,
+        id::SESSION_ID,
+        id::CAPABILITIES,
+        id::MTU,
+        id::KEEPALIVE_MS,
+        id::IDLE_TIMEOUT_MS,
+    ] {
         require(&seen, req)?;
     }
     Ok(m)
@@ -599,7 +633,11 @@ fn encode_close(m: &CloseInfo, w: &mut FieldWriter) -> Result<(), EncodeError> {
 
 fn decode_close(body: &[u8]) -> Result<CloseInfo, DecodeError> {
     let mut seen = Seen::default();
-    let mut m = CloseInfo { code: ErrorCode::NoError, reason: None, retry_after_ms: None };
+    let mut m = CloseInfo {
+        code: ErrorCode::NoError,
+        reason: None,
+        retry_after_ms: None,
+    };
     for f in FieldIter::new(body) {
         let f = f?;
         match f.id {
@@ -630,7 +668,10 @@ fn decode_close(body: &[u8]) -> Result<CloseInfo, DecodeError> {
 
 fn decode_ping(body: &[u8]) -> Result<Ping, DecodeError> {
     let mut seen = Seen::default();
-    let mut p = Ping { id: 0, timestamp_us: 0 };
+    let mut p = Ping {
+        id: 0,
+        timestamp_us: 0,
+    };
     for f in FieldIter::new(body) {
         let f = f?;
         match f.id {

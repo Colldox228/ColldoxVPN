@@ -14,10 +14,22 @@ pub struct TunConfig {
 /// Creates (or re-uses) a TUN device, assigns addresses and brings it up.
 /// Requires CAP_NET_ADMIN.
 pub fn create(cfg: &TunConfig) -> io::Result<tun_rs::AsyncDevice> {
-    if cfg.name.is_empty() || cfg.name.len() > 15 || !cfg.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid interface name"));
+    if cfg.name.is_empty()
+        || cfg.name.len() > 15
+        || !cfg
+            .name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid interface name",
+        ));
     }
-    let mut b = tun_rs::DeviceBuilder::new().name(cfg.name.clone()).mtu(cfg.mtu).offload(false);
+    let mut b = tun_rs::DeviceBuilder::new()
+        .name(cfg.name.clone())
+        .mtu(cfg.mtu)
+        .offload(false);
     if let Some((a, p)) = cfg.ipv4 {
         b = b.ipv4(a, p, None);
     }

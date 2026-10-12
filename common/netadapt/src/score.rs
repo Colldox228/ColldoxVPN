@@ -21,7 +21,10 @@ pub struct CandidateKey {
 
 impl CandidateKey {
     pub fn new(server: &str, transport: &str) -> Self {
-        Self { server_id: server.into(), transport: transport.into() }
+        Self {
+            server_id: server.into(),
+            transport: transport.into(),
+        }
     }
 
     pub fn is_experimental(&self) -> bool {
@@ -113,7 +116,11 @@ impl CandidateStats {
 
     /// Network changed: path blocks may no longer apply.
     pub fn clear_path_blocks(&mut self) {
-        if self.last_failure.map(|k| k.scope() == Scope::Path).unwrap_or(true) {
+        if self
+            .last_failure
+            .map(|k| k.scope() == Scope::Path)
+            .unwrap_or(true)
+        {
             self.blocked_until_ms = None;
             self.consecutive_failures = 0;
         }
@@ -229,7 +236,10 @@ mod tests {
         let a = CandidateKey::new("s1", "wireguard");
         let b = CandidateKey::new("s2", "wireguard");
         let s = CandidateStats::default();
-        let prefs = Preferences { preferred_server: Some("s2".into()), preferred_transport: None };
+        let prefs = Preferences {
+            preferred_server: Some("s2".into()),
+            preferred_transport: None,
+        };
         assert_eq!(rank([(&a, &s), (&b, &s)], &prefs, 0)[0].0, b);
     }
 

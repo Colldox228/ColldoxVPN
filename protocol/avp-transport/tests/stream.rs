@@ -14,7 +14,12 @@ use tokio::time::timeout;
 struct MapRegistry(RwLock<HashMap<KeyPin, AuthDecision>>);
 impl DeviceRegistry for MapRegistry {
     fn authorize(&self, pin: &KeyPin) -> AuthDecision {
-        self.0.read().unwrap().get(pin).cloned().unwrap_or(AuthDecision::Unknown)
+        self.0
+            .read()
+            .unwrap()
+            .get(pin)
+            .cloned()
+            .unwrap_or(AuthDecision::Unknown)
     }
 }
 
@@ -42,13 +47,24 @@ async fn lab(max_sessions: usize) -> Lab {
     let udp = server.local_addr().unwrap();
     let s = server.clone();
     tokio::spawn(async move { s.run().await });
-    Lab { server, pin: id.pin(), tun, registry, tcp, udp }
+    Lab {
+        server,
+        pin: id.pin(),
+        tun,
+        registry,
+        tcp,
+        udp,
+    }
 }
 
 fn allow(l: &Lab, id: &Identity, dev: &str, octet: u8) {
     l.registry.0.write().unwrap().insert(
         id.pin(),
-        AuthDecision::Allow(DeviceGrant { device_id: dev.into(), ipv4: Some(Ipv4Addr::new(10, 67, 0, octet)), ipv6: None }),
+        AuthDecision::Allow(DeviceGrant {
+            device_id: dev.into(),
+            ipv4: Some(Ipv4Addr::new(10, 67, 0, octet)),
+            ipv6: None,
+        }),
     );
 }
 
@@ -74,22 +90,39 @@ async fn stream_packets_flow_and_ping() {
     let mut l = lab(16).await;
     let id = Identity::generate().unwrap();
     allow(&l, &id, "phone", 20);
-    let sess = connect_any(Binding::Tls, &settings(&l), &id, None).await.unwrap();
-    assert_eq!(sess.server_hello().ipv4, Some((Ipv4Addr::new(10, 67, 0, 20), 16)));
+    let sess = connect_any(Binding::Tls, &settings(&l), &id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        sess.server_hello().ipv4,
+        Some((Ipv4Addr::new(10, 67, 0, 20), 16))
+    );
     let (t, mut h) = mem::pair(64);
     let s2 = sess.clone();
     tokio::spawn(async move { s2.run(Arc::new(t)).await });
     // Many packets in a burst exercise write batching.
     for i in 0..200u8 {
-        h.inject.send(v4([10, 67, 0, 20], [1, 1, 1, 1], &[i; 100])).await.unwrap();
+        h.inject
+            .send(v4([10, 67, 0, 20], [1, 1, 1, 1], &[i; 100]))
+            .await
+            .unwrap();
     }
     for i in 0..200u8 {
-        let got = timeout(Duration::from_secs(3), l.tun.delivered.recv()).await.unwrap().unwrap();
+        let got = timeout(Duration::from_secs(3), l.tun.delivered.recv())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(got[20], i, "order preserved over TCP");
     }
     let down = v4([1, 1, 1, 1], [10, 67, 0, 20], b"down");
     l.tun.inject.send(down.clone()).await.unwrap();
-    assert_eq!(timeout(Duration::from_secs(3), h.delivered.recv()).await.unwrap().unwrap(), down);
+    assert_eq!(
+        timeout(Duration::from_secs(3), h.delivered.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        down
+    );
     assert!(sess.ping(Duration::from_secs(2)).await.is_some());
     assert_eq!(l.server.sessions()[0].rx_packets, 200);
 }
@@ -98,21 +131,51 @@ async fn stream_packets_flow_and_ping() {
 async fn stream_rejections_and_pin_mismatch() {
     let l = lab(1).await;
     let stranger = Identity::generate().unwrap();
-    let e = connect_any(Binding::Tls, &settings(&l), &stranger, None).await.err().unwrap();
-    assert!(matches!(e, ConnectError::Rejected { code: ErrorCode::AuthFailed, .. }), "{e:?}");
+    let e = connect_any(Binding::Tls, &settings(&l), &stranger, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            e,
+            ConnectError::Rejected {
+                code: ErrorCode::AuthFailed,
+                ..
+            }
+        ),
+        "{e:?}"
+    );
 
     let a = Identity::generate().unwrap();
     allow(&l, &a, "a", 21);
     let mut bad = settings(&l);
     bad.server_pins = vec![Identity::generate().unwrap().pin()];
-    let e = connect_any(Binding::Tls, &bad, &a, None).await.err().unwrap();
+    let e = connect_any(Binding::Tls, &bad, &a, None)
+        .await
+        .err()
+        .unwrap();
     assert!(matches!(e, ConnectError::PinMismatch), "{e:?}");
 
-    let _first = connect_any(Binding::Tls, &settings(&l), &a, None).await.unwrap();
+    let _first = connect_any(Binding::Tls, &settings(&l), &a, None)
+        .await
+        .unwrap();
     let b = Identity::generate().unwrap();
     allow(&l, &b, "b", 22);
-    let e = connect_any(Binding::Tls, &settings(&l), &b, None).await.err().unwrap();
-    assert!(matches!(e, ConnectError::Rejected { code: ErrorCode::ServerFull, retry_after: Some(_), .. }), "{e:?}");
+    let e = connect_any(Binding::Tls, &settings(&l), &b, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(
+            e,
+            ConnectError::Rejected {
+                code: ErrorCode::ServerFull,
+                retry_after: Some(_),
+                ..
+            }
+        ),
+        "{e:?}"
+    );
 }
 
 #[tokio::test]
@@ -121,7 +184,9 @@ async fn stream_kick_and_takeover_across_bindings() {
     let id = Identity::generate().unwrap();
     allow(&l, &id, "phone", 23);
     // Session over TLS, then the same device connects over QUIC: takeover.
-    let tls_sess = connect_any(Binding::Tls, &settings(&l), &id, None).await.unwrap();
+    let tls_sess = connect_any(Binding::Tls, &settings(&l), &id, None)
+        .await
+        .unwrap();
     let (t, _h) = mem::pair(8);
     let s2 = tls_sess.clone();
     let run = tokio::spawn(async move { s2.run(Arc::new(t)).await });
@@ -130,15 +195,35 @@ async fn stream_kick_and_takeover_across_bindings() {
     qs.server = l.udp;
     let quic = connect_any(Binding::Quic, &qs, &id, None).await.unwrap();
     let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::SessionReplaced, .. }), "{end:?}");
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::SessionReplaced,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
     // Kick the QUIC session.
     let (t, _h) = mem::pair(8);
     let q2 = quic.clone();
     let run = tokio::spawn(async move { q2.run(Arc::new(t)).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(l.server.kick_device("phone", ErrorCode::DeviceRevoked, "revoked"));
+    assert!(l
+        .server
+        .kick_device("phone", ErrorCode::DeviceRevoked, "revoked"));
     let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::DeviceRevoked, .. }), "{end:?}");
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::DeviceRevoked,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
 }
 
 #[tokio::test]
@@ -149,7 +234,10 @@ async fn stream_refused_port_is_classified() {
     drop(sock);
     let mut cs = ClientSettings::new(addr, vec![Identity::generate().unwrap().pin()]);
     cs.connect_timeout = Duration::from_secs(2);
-    let e = connect_any(Binding::Tls, &cs, &Identity::generate().unwrap(), None).await.err().unwrap();
+    let e = connect_any(Binding::Tls, &cs, &Identity::generate().unwrap(), None)
+        .await
+        .err()
+        .unwrap();
     assert!(matches!(e, ConnectError::Refused), "{e:?}");
 }
 
@@ -158,12 +246,23 @@ async fn stream_server_shutdown() {
     let l = lab(16).await;
     let id = Identity::generate().unwrap();
     allow(&l, &id, "phone", 24);
-    let sess = connect_any(Binding::Tls, &settings(&l), &id, None).await.unwrap();
+    let sess = connect_any(Binding::Tls, &settings(&l), &id, None)
+        .await
+        .unwrap();
     let (t, _h) = mem::pair(8);
     let s2 = sess.clone();
     let run = tokio::spawn(async move { s2.run(Arc::new(t)).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
     l.server.shutdown(Duration::from_secs(1)).await;
     let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
-    assert!(matches!(end, SessionEnd::Closed { code: ErrorCode::ServerShutdown, .. }), "{end:?}");
+    assert!(
+        matches!(
+            end,
+            SessionEnd::Closed {
+                code: ErrorCode::ServerShutdown,
+                ..
+            }
+        ),
+        "{end:?}"
+    );
 }

@@ -25,7 +25,10 @@ fn main() {
         ipv4: Some((Ipv4Addr::new(10, 67, 0, 2), 16)),
         ipv6: Some(("fd00::2".parse().unwrap(), 64)),
         dns: vec!["1.1.1.1".parse().unwrap()],
-        routes: vec![Prefix { addr: "10.0.0.0".parse().unwrap(), len: 8 }],
+        routes: vec![Prefix {
+            addr: "10.0.0.0".parse().unwrap(),
+            len: 8,
+        }],
         egress_ips: vec!["192.0.2.1".parse().unwrap()],
         session_lifetime_s: Some(3600),
         software: Some("seed".into()),
@@ -35,8 +38,16 @@ fn main() {
         reason: Some("x".into()),
         retry_after_ms: Some(1000),
     });
-    let ping = ControlMessage::Ping(Ping { id: 1, timestamp_us: 2 });
-    let msgs = [("client_hello", hello), ("server_hello", server), ("error", err), ("ping", ping)];
+    let ping = ControlMessage::Ping(Ping {
+        id: 1,
+        timestamp_us: 2,
+    });
+    let msgs = [
+        ("client_hello", hello),
+        ("server_hello", server),
+        ("error", err),
+        ("ping", ping),
+    ];
     let mut stream = Vec::new();
     for t in ["control_message", "stream_records", "ip_packet"] {
         std::fs::create_dir_all(dir.join(t)).unwrap();
@@ -49,7 +60,9 @@ fn main() {
     encode_datagram_record(&[1, 0x45, 0, 0, 5, 0], &mut stream).unwrap();
     std::fs::write(dir.join("stream_records").join("mixed"), &stream).unwrap();
     // IPv4/UDP and IPv6/UDP packets prefixed with the datagram type byte stripped.
-    let mut v4 = vec![0x45, 0, 0, 28, 0, 0, 0x40, 0, 64, 17, 0, 0, 10, 67, 0, 2, 1, 1, 1, 1];
+    let mut v4 = vec![
+        0x45, 0, 0, 28, 0, 0, 0x40, 0, 64, 17, 0, 0, 10, 67, 0, 2, 1, 1, 1, 1,
+    ];
     v4.extend_from_slice(&[0, 53, 0, 53, 0, 8, 0, 0]);
     std::fs::write(dir.join("ip_packet").join("v4"), &v4).unwrap();
     let mut v6 = vec![0x60, 0, 0, 0, 0, 8, 17, 64];

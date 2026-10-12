@@ -36,7 +36,11 @@ pub struct PinnedServerVerifier {
 
 impl PinnedServerVerifier {
     pub fn new(pins: Vec<KeyPin>) -> Self {
-        Self { pins, provider: provider(), mismatch: Arc::new(AtomicBool::new(false)) }
+        Self {
+            pins,
+            provider: provider(),
+            mismatch: Arc::new(AtomicBool::new(false)),
+        }
     }
 }
 
@@ -57,7 +61,9 @@ impl ServerCertVerifier for PinnedServerVerifier {
             Ok(ServerCertVerified::assertion())
         } else {
             self.mismatch.store(true, Ordering::Relaxed);
-            Err(Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure))
+            Err(Error::InvalidCertificate(
+                CertificateError::ApplicationVerificationFailure,
+            ))
         }
     }
 
@@ -68,7 +74,9 @@ impl ServerCertVerifier for PinnedServerVerifier {
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
         // TLS 1.2 is disabled in the config; refuse defensively.
-        Err(Error::PeerIncompatible(rustls::PeerIncompatible::Tls12NotOffered))
+        Err(Error::PeerIncompatible(
+            rustls::PeerIncompatible::Tls12NotOffered,
+        ))
     }
 
     fn verify_tls13_signature(
@@ -77,11 +85,18 @@ impl ServerCertVerifier for PinnedServerVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -111,7 +126,8 @@ impl ClientCertVerifier for ClientKeyVerifier {
         _intermediates: &[CertificateDer<'_>],
         _now: UnixTime,
     ) -> Result<ClientCertVerified, Error> {
-        cert_pin(end_entity).map_err(|_| Error::InvalidCertificate(CertificateError::BadEncoding))?;
+        cert_pin(end_entity)
+            .map_err(|_| Error::InvalidCertificate(CertificateError::BadEncoding))?;
         Ok(ClientCertVerified::assertion())
     }
 
@@ -121,7 +137,9 @@ impl ClientCertVerifier for ClientKeyVerifier {
         _cert: &CertificateDer<'_>,
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        Err(Error::PeerIncompatible(rustls::PeerIncompatible::Tls12NotOffered))
+        Err(Error::PeerIncompatible(
+            rustls::PeerIncompatible::Tls12NotOffered,
+        ))
     }
 
     fn verify_tls13_signature(
@@ -130,18 +148,27 @@ impl ClientCertVerifier for ClientKeyVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
 /// rustls server configuration shared by the QUIC and TLS/TCP bindings.
 pub fn server_config(identity: &Identity) -> Result<rustls::ServerConfig, Error> {
     let provider = provider();
-    let verifier = Arc::new(ClientKeyVerifier { provider: provider.clone() });
+    let verifier = Arc::new(ClientKeyVerifier {
+        provider: provider.clone(),
+    });
     let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(verifier)

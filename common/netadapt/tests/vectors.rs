@@ -18,7 +18,10 @@ struct File {
 
 #[test]
 fn diagnose_vectors() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectors/netadapt/diagnose.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/vectors/netadapt/diagnose.json"
+    );
     let file: File = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert!(file.cases.len() >= 10);
     for c in file.cases {

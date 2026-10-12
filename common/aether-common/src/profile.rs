@@ -60,7 +60,9 @@ impl std::str::FromStr for TransportKind {
             "wireguard" | "wg" => Ok(TransportKind::Wireguard),
             "avp-quic" | "avp" => Ok(TransportKind::AvpQuic),
             "avp-tls" => Ok(TransportKind::AvpTls),
-            other => Err(format!("unknown transport '{other}' (wireguard|avp-quic|avp-tls)")),
+            other => Err(format!(
+                "unknown transport '{other}' (wireguard|avp-quic|avp-tls)"
+            )),
         }
     }
 }
@@ -104,7 +106,7 @@ pub struct ServerEntry {
 }
 
 /// Administrator policy embedded in the profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     /// Transports this device may use. Empty = all transports present in the profile.
@@ -113,12 +115,6 @@ pub struct Policy {
     /// Whether the client may use experimental transports at all.
     #[serde(default)]
     pub allow_experimental: bool,
-}
-
-impl Default for Policy {
-    fn default() -> Self {
-        Policy { allowed_transports: Vec::new(), allow_experimental: false }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,7 +193,10 @@ impl Profile {
         let mut ids = HashSet::new();
         for s in &self.servers {
             if !valid_text(&s.id, 64) || !ids.insert(&s.id) {
-                return Err(invalid(format!("server id '{}' is empty or duplicated", s.id)));
+                return Err(invalid(format!(
+                    "server id '{}' is empty or duplicated",
+                    s.id
+                )));
             }
             if !valid_text(&s.name, 64) {
                 return Err(invalid("server name"));
@@ -235,7 +234,11 @@ impl Profile {
                     return Err(invalid("AVP endpoint needs 1..=4 key pins"));
                 }
                 for p in &avp.pins {
-                    if p.len() != 64 || !p.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()) {
+                    if p.len() != 64
+                        || !p
+                            .chars()
+                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    {
                         return Err(invalid("AVP pin must be 64 lowercase hex characters"));
                     }
                 }
@@ -245,7 +248,11 @@ impl Profile {
     }
 
     /// Transports available for a server under the profile policy.
-    pub fn transports_for(&self, server: &ServerEntry, experimental_enabled: bool) -> Vec<TransportKind> {
+    pub fn transports_for(
+        &self,
+        server: &ServerEntry,
+        experimental_enabled: bool,
+    ) -> Vec<TransportKind> {
         let mut out = Vec::new();
         if server.wg.is_some() {
             out.push(TransportKind::Wireguard);
@@ -258,13 +265,19 @@ impl Profile {
                 out.push(TransportKind::AvpTls);
             }
         }
-        out.retain(|t| self.policy.allowed_transports.is_empty() || self.policy.allowed_transports.contains(t));
-        out.retain(|t| !t.is_experimental() || (self.policy.allow_experimental && experimental_enabled));
+        out.retain(|t| {
+            self.policy.allowed_transports.is_empty() || self.policy.allowed_transports.contains(t)
+        });
+        out.retain(|t| {
+            !t.is_experimental() || (self.policy.allow_experimental && experimental_enabled)
+        });
         out
     }
 
     pub fn server(&self, id_or_name: &str) -> Option<&ServerEntry> {
-        self.servers.iter().find(|s| s.id == id_or_name || s.name.eq_ignore_ascii_case(id_or_name))
+        self.servers
+            .iter()
+            .find(|s| s.id == id_or_name || s.name.eq_ignore_ascii_case(id_or_name))
     }
 
     pub fn from_json(s: &str) -> Result<Self, ProfileError> {
@@ -304,7 +317,9 @@ impl Profile {
             return Self::from_json(t);
         }
         let data = t.strip_prefix(LINK_PREFIX).ok_or(ProfileError::NotALink)?;
-        let bytes = URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).map_err(|_| ProfileError::Base64)?;
+        let bytes = URL_SAFE_NO_PAD
+            .decode(data.trim_end_matches('='))
+            .map_err(|_| ProfileError::Base64)?;
         let json = String::from_utf8(bytes).map_err(|_| ProfileError::Base64)?;
         Self::from_json(&json)
     }
@@ -325,7 +340,10 @@ mod tests {
             wg_private_key: wg_generate_private(),
             wg_preshared_key: Secret32::random(),
             avp_key_seed: Secret32::random(),
-            dns: vec!["1.1.1.1".parse().unwrap(), "2606:4700:4700::1111".parse().unwrap()],
+            dns: vec![
+                "1.1.1.1".parse().unwrap(),
+                "2606:4700:4700::1111".parse().unwrap(),
+            ],
             servers: vec![ServerEntry {
                 id: "fra-1".into(),
                 name: "Frankfurt".into(),
@@ -340,7 +358,11 @@ mod tests {
                     ipv6: Some("fd42:a37b:91c0:1::5/64".parse().unwrap()),
                     mtu: 1420,
                 }),
-                avp: Some(AvpEndpoint { quic_port: Some(8443), tls_port: Some(8443), pins: vec!["ab".repeat(32)] }),
+                avp: Some(AvpEndpoint {
+                    quic_port: Some(8443),
+                    tls_port: Some(8443),
+                    pins: vec!["ab".repeat(32)],
+                }),
             }],
             policy: Policy::default(),
         }
@@ -351,7 +373,11 @@ mod tests {
         let p = sample();
         let link = p.to_link();
         assert!(link.starts_with(LINK_PREFIX));
-        assert!(link.len() < 1400, "fits a QR code comfortably: {}", link.len());
+        assert!(
+            link.len() < 1400,
+            "fits a QR code comfortably: {}",
+            link.len()
+        );
         assert_eq!(Profile::parse_any(&link).unwrap(), p);
         assert_eq!(Profile::parse_any(&p.to_json_pretty()).unwrap(), p);
     }
@@ -360,7 +386,10 @@ mod tests {
     fn rejects_bad_profiles() {
         let mut p = sample();
         p.v = 2;
-        assert_eq!(Profile::from_json(&serde_json::to_string(&p).unwrap()), Err(ProfileError::Version(2)));
+        assert_eq!(
+            Profile::from_json(&serde_json::to_string(&p).unwrap()),
+            Err(ProfileError::Version(2))
+        );
         let mut p = sample();
         p.servers[0].host = "bad host".into();
         assert!(p.validate().is_err());
@@ -370,10 +399,19 @@ mod tests {
         let mut p = sample();
         p.servers.push(p.servers[0].clone());
         assert!(p.validate().is_err(), "duplicate server id");
-        assert_eq!(Profile::parse_any("https://example.com"), Err(ProfileError::NotALink));
-        assert_eq!(Profile::parse_any("aether://import/!!!"), Err(ProfileError::Base64));
+        assert_eq!(
+            Profile::parse_any("https://example.com"),
+            Err(ProfileError::NotALink)
+        );
+        assert_eq!(
+            Profile::parse_any("aether://import/!!!"),
+            Err(ProfileError::Base64)
+        );
         let unknown = sample().to_json_pretty().replacen("{", "{\"evil\":1,", 1);
-        assert!(matches!(Profile::from_json(&unknown), Err(ProfileError::Json(_))));
+        assert!(matches!(
+            Profile::from_json(&unknown),
+            Err(ProfileError::Json(_))
+        ));
     }
 
     #[test]
@@ -384,7 +422,11 @@ mod tests {
         p.policy.allow_experimental = true;
         assert_eq!(
             p.transports_for(&s, true),
-            vec![TransportKind::Wireguard, TransportKind::AvpQuic, TransportKind::AvpTls]
+            vec![
+                TransportKind::Wireguard,
+                TransportKind::AvpQuic,
+                TransportKind::AvpTls
+            ]
         );
         assert_eq!(p.transports_for(&s, false), vec![TransportKind::Wireguard]);
         p.policy.allowed_transports = vec![TransportKind::AvpTls];
