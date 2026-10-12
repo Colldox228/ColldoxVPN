@@ -83,6 +83,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "aether-labnet"
+version = "0.1.0"
+dependencies = [
+ "aether-common",
+ "anyhow",
+ "avp-proto",
+ "avp-transport",
+ "clap",
+ "libc",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "aether-netadapt"
 version = "0.1.0"
 dependencies = [

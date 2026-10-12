@@ -404,7 +404,18 @@ async fn health_handler(State(node): State<Arc<Node>>) -> impl IntoResponse {
     Json(node.report().health)
 }
 
-async fn run(cfg: Config) -> Result<()> {
+async fn run(mut cfg: Config) -> Result<()> {
+    let mut warnings = Vec::new();
+    if !aether_common::ipv6_supported()
+        && (cfg.wireguard.ipv6.is_some() || cfg.avp.ipv6.is_some() || cfg.network.ipv6_egress)
+    {
+        let w = "kernel has IPv6 disabled: tunnels run IPv4-only (clients' IPv6 cannot leak because they get no IPv6 route)";
+        warn!("{w}");
+        warnings.push(w.to_string());
+        cfg.wireguard.ipv6 = None;
+        cfg.avp.ipv6 = None;
+        cfg.network.ipv6_egress = false;
+    }
     let keys = keys::load(&cfg.key_dir, false)
         .context("loading node keys (run `aether-node init-keys` first)")?;
     let identity = Identity::from_seed(keys.avp_seed.expose(), "aethervpn-node")?;
@@ -414,7 +425,6 @@ async fn run(cfg: Config) -> Result<()> {
     } else {
         cfg.network.egress_interface.clone()
     };
-    let mut warnings = Vec::new();
     warnings.extend(nft::ensure_forwarding(cfg.network.ipv6_egress));
     for w in &warnings {
         warn!("{w}");

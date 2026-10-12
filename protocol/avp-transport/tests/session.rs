@@ -142,9 +142,14 @@ async fn packets_flow_both_ways() {
         .unwrap();
     assert_eq!(got, down);
 
-    // RTT via PING.
+    // RTT via PING (control stream) and ECHO (datagrams, full size).
     let rtt = sess.ping(Duration::from_secs(2)).await.expect("pong");
     assert!(rtt < Duration::from_secs(1));
+    let mtu = usize::from(sess.server_hello().mtu);
+    assert!(
+        sess.echo(1 + mtu, Duration::from_secs(2)).await.is_some(),
+        "full-size echo"
+    );
 
     let sessions = lab.server.sessions();
     assert_eq!(sessions.len(), 1);

@@ -70,6 +70,14 @@ impl AnySession {
         }
     }
 
+    /// Data-plane echo (see [`ClientSession::echo`]).
+    pub async fn echo(&self, size: usize, timeout: Duration) -> Option<Duration> {
+        match self {
+            AnySession::Quic(s) => s.echo(size, timeout).await,
+            AnySession::Tls(s) => s.echo(size, timeout).await,
+        }
+    }
+
     pub fn stats(&self) -> ClientStats {
         match self {
             AnySession::Quic(s) => s.stats(),

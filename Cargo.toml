@@ -8,6 +8,7 @@ members = [
     "clients/linux",
     "server",
     "control-plane",
+    "tools/labnet",
 ]
 # Built separately with cargo-ndk / cargo-fuzz (different targets/toolchains).
 exclude = ["protocol/fuzz", "clients/android-native"]

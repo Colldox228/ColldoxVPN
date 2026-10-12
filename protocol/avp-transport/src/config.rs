@@ -33,9 +33,14 @@ pub struct QuicParams {
     pub keepalive: Duration,
     /// Connection is considered dead after this long without any packet.
     pub idle_timeout: Duration,
-    /// Initial UDP payload size. 1400 lets a 1280-byte tunnel MTU fit from the
-    /// first packet; PMTUD probes upwards to `max_udp_payload`.
+    /// Initial UDP payload size. PMTUD probes upwards to `max_udp_payload`.
     pub initial_mtu: u16,
+    /// Floor for the QUIC path MTU. QUIC's black-hole detection resets the
+    /// path MTU to this value; under congestion it can misread loss of
+    /// full-size packets as an MTU black hole. The floor must therefore be big
+    /// enough for the tunnel MTU, so a false detection never makes tunnel
+    /// packets undeliverable. 1400 → ~1362-byte datagrams → tunnel MTU 1361.
+    pub min_mtu: u16,
     pub max_udp_payload: u16,
     pub congestion: Congestion,
     pub datagram_send_buffer: usize,
@@ -48,6 +53,7 @@ impl Default for QuicParams {
             keepalive: Duration::from_secs(20),
             idle_timeout: Duration::from_secs(60),
             initial_mtu: 1400,
+            min_mtu: 1400,
             max_udp_payload: 1452,
             congestion: Congestion::Cubic,
             datagram_send_buffer: 2 * 1024 * 1024,
@@ -74,7 +80,8 @@ impl QuicParams {
                 .unwrap_or(IdleTimeout::from(VarInt::from_u32(60_000))),
         ));
         t.keep_alive_interval((!self.keepalive.is_zero()).then_some(self.keepalive));
-        t.initial_mtu(self.initial_mtu);
+        t.min_mtu(self.min_mtu.max(1200));
+        t.initial_mtu(self.initial_mtu.max(self.min_mtu));
         let mut mtu = MtuDiscoveryConfig::default();
         mtu.upper_bound(self.max_udp_payload.max(self.initial_mtu));
         t.mtu_discovery_config(Some(mtu));

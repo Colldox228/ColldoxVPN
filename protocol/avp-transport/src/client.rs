@@ -81,6 +81,10 @@ pub enum ConnectError {
     Interrupted(String),
     #[error("protocol error: {0}")]
     Protocol(String),
+    #[error(
+        "the network path does not carry {0}-byte tunnel packets over UDP (try another transport)"
+    )]
+    PathMtu(u16),
     #[error("local configuration error: {0}")]
     Config(String),
 }
@@ -108,6 +112,7 @@ impl ConnectError {
             ConnectError::Network(_) => "network",
             ConnectError::Interrupted(_) => "interrupted",
             ConnectError::Protocol(_) => "protocol",
+            ConnectError::PathMtu(_) => "path_mtu",
             ConnectError::Config(_) => "config",
         }
     }
@@ -219,10 +224,45 @@ pub struct ClientSession {
     control_rx: Mutex<Option<quinn::RecvStream>>,
     pings: Mutex<HashMap<u64, oneshot::Sender<()>>>,
     next_ping: AtomicU64,
+    echoes: Mutex<HashMap<u32, oneshot::Sender<()>>>,
+    next_echo: std::sync::atomic::AtomicU32,
     counters: ClientCounters,
     started: Instant,
     server_close: Mutex<Option<CloseInfo>>,
     closing: AtomicBool,
+}
+
+/// Sends full-size ECHO datagrams until one comes back: proves the path
+/// carries tunnel-MTU packets before the tunnel is reported as up.
+async fn validate_path_mtu(conn: &Connection, mtu: u16) -> bool {
+    let size = 1 + usize::from(mtu);
+    for attempt in 0..3u32 {
+        let id = 0xffff_0000 | attempt;
+        if conn
+            .send_datagram(avp_proto::echo_request(id, 0, size).into())
+            .is_err()
+        {
+            return false;
+        }
+        let wait = async {
+            loop {
+                match conn.read_datagram().await {
+                    Ok(d) => {
+                        if let Ok(Datagram::EchoReply { id: rid, len, .. }) = parse_datagram(&d) {
+                            if rid == id && len == size {
+                                return true;
+                            }
+                        }
+                    }
+                    Err(_) => return false,
+                }
+            }
+        };
+        if let Ok(ok) = tokio::time::timeout(Duration::from_millis(800), wait).await {
+            return ok;
+        }
+    }
+    false
 }
 
 /// Connects, authenticates and completes the AVP handshake.
@@ -351,6 +391,13 @@ pub async fn connect(
         );
         ConnectError::Protocol(why)
     })?;
+    if !settings.probe_only && !validate_path_mtu(&conn, server_hello.mtu).await {
+        conn.close(
+            VarInt::from_u32(u32::from(ErrorCode::MtuTooSmall.to_u16())),
+            b"path MTU",
+        );
+        return Err(ConnectError::PathMtu(server_hello.mtu));
+    }
     info!(
         server = %settings.server,
         mtu = server_hello.mtu,
@@ -365,6 +412,8 @@ pub async fn connect(
         control_tx: tokio::sync::Mutex::new(send),
         control_rx: Mutex::new(Some(recv)),
         pings: Mutex::new(HashMap::new()),
+        echoes: Mutex::new(HashMap::new()),
+        next_echo: std::sync::atomic::AtomicU32::new(1),
         next_ping: AtomicU64::new(1),
         counters: ClientCounters::default(),
         started: Instant::now(),
@@ -532,9 +581,18 @@ impl ClientSession {
         let v4 = self.hello.ipv4.map(|(a, _)| IpAddr::V4(a));
         let v6 = self.hello.ipv6.map(|(a, _)| IpAddr::V6(a));
         while let Ok(d) = self.conn.read_datagram().await {
-            let Ok(Datagram::IpPacket(pkt)) = parse_datagram(&d) else {
-                self.counters.drops.fetch_add(1, Ordering::Relaxed);
-                continue;
+            let pkt = match parse_datagram(&d) {
+                Ok(Datagram::IpPacket(pkt)) => pkt,
+                Ok(Datagram::EchoReply { id, .. }) => {
+                    if let Some(tx) = self.echoes.lock().unwrap().remove(&id) {
+                        let _ = tx.send(());
+                    }
+                    continue;
+                }
+                _ => {
+                    self.counters.drops.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
             };
             match ip::parse(pkt) {
                 Ok(info) if Some(info.dst) == v4 || Some(info.dst) == v6 => {}
@@ -552,6 +610,31 @@ impl ClientSession {
                 .rx_bytes
                 .fetch_add(pkt.len() as u64, Ordering::Relaxed);
         }
+    }
+
+    /// Sends one ECHO datagram of `size` bytes and waits for the reply. Unlike
+    /// PING (reliable stream), a lost echo is not retransmitted, so repeated
+    /// echoes measure real data-plane loss. Requires [`Self::run`] to be active.
+    pub async fn echo(&self, size: usize, timeout: Duration) -> Option<Duration> {
+        let id = self.next_echo.fetch_add(1, Ordering::Relaxed) & 0x7fff_ffff;
+        let (tx, rx) = oneshot::channel();
+        self.echoes.lock().unwrap().insert(id, tx);
+        let start = Instant::now();
+        let ts = self.started.elapsed().as_micros() as u64;
+        let sent = self
+            .conn
+            .send_datagram(avp_proto::echo_request(id, ts, size).into())
+            .is_ok();
+        let res = if sent {
+            tokio::time::timeout(timeout, rx)
+                .await
+                .ok()
+                .and_then(Result::ok)
+        } else {
+            None
+        };
+        self.echoes.lock().unwrap().remove(&id);
+        res.map(|_| start.elapsed())
     }
 
     /// Measures round-trip time with an AVP PING over the control stream.

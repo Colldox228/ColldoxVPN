@@ -203,6 +203,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                     }
                 };
                 let mut cs = ClientSettings::new(addr, pins_of(server));
+                cs.want_ipv6 = aether_common::ipv6_supported();
                 cs.requested_mtu = opts.mtu;
                 cs.quic.congestion = opts.congestion;
                 info!(server = %server.name, transport = %key.transport, %addr, "connecting");
@@ -305,7 +306,14 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                         r = &mut run => break Some(r.unwrap_or_else(|e| SessionEnd::Other(e.to_string()))),
                         _ = ticker.tick() => {
                             let rtt = sess.ping(Duration::from_secs(2)).await;
-                            let loss = if rtt.is_some() { 0.0 } else { 1.0 };
+                            // Data-plane loss: 5 echo datagrams (not retransmitted).
+                            let mut lost = 0u32;
+                            for _ in 0..5 {
+                                if sess.echo(64, Duration::from_millis(500)).await.is_none() {
+                                    lost += 1;
+                                }
+                            }
+                            let loss = f64::from(lost) / 5.0;
                             let st = sess.stats();
                             let line = StatsLine {
                                 ts: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64(),

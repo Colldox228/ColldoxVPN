@@ -321,6 +321,14 @@ async fn handle_tcp<T: PacketIo>(
             Ok(Err(_)) => break ErrorCode::NoError,
             Ok(Ok(OwnedRecord::Datagram(d))) => match parse_datagram(&d) {
                 Ok(Datagram::IpPacket(p)) if !probe => sh.deliver_from_client(&session, p).await,
+                Ok(Datagram::EchoRequest(body)) => {
+                    if session
+                        .counters
+                        .allow_echo(sh.epoch.elapsed().as_millis() as u64)
+                    {
+                        let _ = out_tx.try_send(Out::Datagram(avp_proto::echo_reply(body).into()));
+                    }
+                }
                 Ok(Datagram::Unknown(_)) => {
                     sh.metrics.drop_unknown_type.fetch_add(1, Ordering::Relaxed);
                 }
@@ -378,6 +386,8 @@ pub struct StreamClientSession {
     writer_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pings: Mutex<HashMap<u64, oneshot::Sender<()>>>,
     next_ping: AtomicU64,
+    echoes: Mutex<HashMap<u32, oneshot::Sender<()>>>,
+    next_echo: std::sync::atomic::AtomicU32,
     rtt_us: AtomicU64,
     counters: crate::client::ClientCounters,
     started: Instant,
@@ -500,6 +510,8 @@ pub async fn connect_stream(
         writer_task: Mutex::new(Some(writer_task)),
         pings: Mutex::new(HashMap::new()),
         next_ping: AtomicU64::new(1),
+        echoes: Mutex::new(HashMap::new()),
+        next_echo: std::sync::atomic::AtomicU32::new(1),
         rtt_us: AtomicU64::new(0),
         counters: Default::default(),
         started: Instant::now(),
@@ -538,9 +550,18 @@ impl StreamClientSession {
                     };
                 match rec {
                     OwnedRecord::Datagram(d) => {
-                        let Ok(Datagram::IpPacket(pkt)) = parse_datagram(&d) else {
-                            me.counters.drops.fetch_add(1, Ordering::Relaxed);
-                            continue;
+                        let pkt = match parse_datagram(&d) {
+                            Ok(Datagram::IpPacket(pkt)) => pkt,
+                            Ok(Datagram::EchoReply { id, .. }) => {
+                                if let Some(tx) = me.echoes.lock().unwrap().remove(&id) {
+                                    let _ = tx.send(());
+                                }
+                                continue;
+                            }
+                            _ => {
+                                me.counters.drops.fetch_add(1, Ordering::Relaxed);
+                                continue;
+                            }
                         };
                         match ip::parse(pkt) {
                             Ok(info) if Some(info.dst) == v4 || Some(info.dst) == v6 => {}
@@ -629,6 +650,29 @@ impl StreamClientSession {
             return SessionEnd::Local;
         }
         end
+    }
+
+    /// ECHO over the stream (no loss measurement possible over TCP, but RTT
+    /// includes the data path).
+    pub async fn echo(&self, size: usize, timeout: Duration) -> Option<Duration> {
+        let id = self.next_echo.fetch_add(1, Ordering::Relaxed) & 0x7fff_ffff;
+        let (tx, rx) = oneshot::channel();
+        self.echoes.lock().unwrap().insert(id, tx);
+        let start = Instant::now();
+        let sent = self
+            .out
+            .try_send(Out::Datagram(avp_proto::echo_request(id, 0, size).into()))
+            .is_ok();
+        let res = if sent {
+            tokio::time::timeout(timeout, rx)
+                .await
+                .ok()
+                .and_then(Result::ok)
+        } else {
+            None
+        };
+        self.echoes.lock().unwrap().remove(&id);
+        res.map(|_| start.elapsed())
     }
 
     pub async fn ping(&self, timeout: Duration) -> Option<Duration> {

@@ -18,7 +18,7 @@ pub mod ip;
 pub mod message;
 
 pub use codes::{ErrorCode, RetryClass};
-pub use datagram::{parse_datagram, Datagram, DATAGRAM_OVERHEAD};
+pub use datagram::{echo_reply, echo_request, parse_datagram, Datagram, DATAGRAM_OVERHEAD};
 pub use error::{DecodeError, EncodeError};
 pub use message::{
     decode_record, encode_datagram_record, parse_header, Binding, Capabilities, ClientHello,

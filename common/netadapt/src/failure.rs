@@ -15,6 +15,8 @@ pub enum FailureKind {
     Refused,
     /// Connection started but was cut during setup.
     Interrupted,
+    /// The path does not carry full-size tunnel packets on this transport.
+    PathMtu,
     /// Established session lost its state on the server (e.g. restart).
     Reset,
     /// Established session saw no traffic for the idle timeout.
@@ -60,7 +62,7 @@ impl FailureKind {
     pub fn scope(self) -> Scope {
         use FailureKind::*;
         match self {
-            Timeout | NetworkUnreachable | DnsFailure | Refused | Interrupted | Reset
+            Timeout | NetworkUnreachable | DnsFailure | Refused | Interrupted | PathMtu | Reset
             | IdleTimeout => Scope::Path,
             RateLimited | ServerFull | ServerShutdown | SessionExpired | InternalError
             | ProtocolError => Scope::ServerTransient,
@@ -93,7 +95,8 @@ impl FailureKind {
             "SERVER_FULL" => ServerFull,
             "SERVER_SHUTDOWN" => ServerShutdown,
             "SESSION_EXPIRED" => SessionExpired,
-            "INTERNAL_ERROR" | "MTU_TOO_SMALL" => InternalError,
+            "INTERNAL_ERROR" => InternalError,
+            "path_mtu" | "MTU_TOO_SMALL" => PathMtu,
             "pin_mismatch" => PinMismatch,
             "AUTH_FAILED" | "ADDRESS_UNAVAILABLE" => AuthFailed,
             "DEVICE_REVOKED" => Revoked,

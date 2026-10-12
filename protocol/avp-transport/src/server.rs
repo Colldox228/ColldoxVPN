@@ -131,6 +131,7 @@ pub struct SessionCounters {
     pub tx_bytes: AtomicU64,
     pub drops: AtomicU64,
     last_ptb_ms: AtomicU64,
+    echo_window: AtomicU64,
 }
 
 /// Snapshot of one active session (for reports and the admin API).
@@ -331,7 +332,7 @@ pub(crate) struct Shared<T: PacketIo> {
     pub(crate) limiter: Mutex<HandshakeLimiter>,
     pub(crate) pending: AtomicUsize,
     pub(crate) metrics: ServerMetrics,
-    epoch: Instant,
+    pub(crate) epoch: Instant,
 }
 
 /// Outcome of trying to add a session to the table.
@@ -834,8 +835,8 @@ async fn setup_session<T: PacketIo>(
         }
     };
 
-    // 3. Negotiate.
-    let max_dgram = conn.max_datagram_size().unwrap_or(0);
+    // 3. Negotiate. Only capacity that survives a black-hole reset counts.
+    let max_dgram = guaranteed_datagram(conn, sh.settings.quic.min_mtu);
     let params = match negotiate(&sh.settings, &hello, &grant, max_dgram) {
         Ok(p) => p,
         Err((code, why)) => return Err(reject(conn, Some(&mut send), code, &why, None).await),
@@ -1061,12 +1062,47 @@ async fn run_session<T: PacketIo>(
     );
 }
 
+/// Datagram capacity at the QUIC MTU floor (`min_mtu`): the size that stays
+/// deliverable even after QUIC lowers its path MTU.
+pub(crate) fn guaranteed_datagram(conn: &Connection, min_mtu: u16) -> usize {
+    let current = conn.max_datagram_size().unwrap_or(0);
+    let mtu = usize::from(conn.stats().path.current_mtu);
+    current.saturating_sub(mtu.saturating_sub(usize::from(min_mtu)))
+}
+
+/// Echo replies allowed per session per second.
+const ECHO_PER_SEC: u64 = 100;
+
+impl SessionCounters {
+    /// Simple per-second budget for echo replies.
+    pub(crate) fn allow_echo(&self, now_ms: u64) -> bool {
+        let window = now_ms / 1000;
+        let packed = self.echo_window.load(Ordering::Relaxed);
+        let (w, n) = (packed >> 32, packed & 0xffff_ffff);
+        let next = if w == window {
+            (window << 32) | (n + 1)
+        } else {
+            window << 32 | 1
+        };
+        self.echo_window.store(next, Ordering::Relaxed);
+        (next & 0xffff_ffff) <= ECHO_PER_SEC
+    }
+}
+
 /// Client → server datagrams (QUIC).
 async fn datagram_loop<T: PacketIo>(sh: &Shared<T>, s: &Session, conn: &Connection) {
     let m = &sh.metrics;
     while let Ok(d) = conn.read_datagram().await {
         match parse_datagram(&d) {
             Ok(Datagram::IpPacket(p)) => sh.deliver_from_client(s, p).await,
+            Ok(Datagram::EchoRequest(body)) => {
+                if s.counters.allow_echo(sh.epoch.elapsed().as_millis() as u64) {
+                    let _ = conn.send_datagram(avp_proto::echo_reply(body).into());
+                }
+            }
+            Ok(Datagram::EchoReply { .. }) => {
+                m.drop_unknown_type.fetch_add(1, Ordering::Relaxed);
+            }
             Ok(Datagram::Unknown(_)) => {
                 m.drop_unknown_type.fetch_add(1, Ordering::Relaxed);
             }
