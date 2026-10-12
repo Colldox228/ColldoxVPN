@@ -1,0 +1,32 @@
+{
+  "wireguard": {
+    "sent": 97,
+    "received": 20,
+    "loss_pct": 79.38,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.943,
+    "rtt_p95_ms": 1.41,
+    "first_ok_after_ms": 0.0
+  },
+  "avp-quic": {
+    "sent": 116,
+    "received": 20,
+    "loss_pct": 82.76,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.839,
+    "rtt_p95_ms": 1.03,
+    "first_ok_after_ms": 0.0
+  },
+  "avp-tls": {
+    "sent": 116,
+    "received": 20,
+    "loss_pct": 82.76,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.804,
+    "rtt_p95_ms": 1.08,
+    "first_ok_after_ms": 0.0
+  }
+}

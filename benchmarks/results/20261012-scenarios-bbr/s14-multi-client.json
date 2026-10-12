@@ -1,0 +1,18 @@
+{
+  "sessions_requested": 50,
+  "sessions_connected": 50,
+  "duration_s": 20.0,
+  "pps_per_session": 20.0,
+  "packet_size": 200,
+  "sent": 20050,
+  "received": 20050,
+  "loss_pct": 0.0,
+  "rtt_p50_ms": 0.406411,
+  "rtt_p95_ms": 0.650815,
+  "rtt_p99_ms": 1.855352,
+  "connect_p50_ms": 2.4162250000000003,
+  "connect_p95_ms": 2.90503,
+  "errors": [],
+  "node_cpu_seconds": 3.630,
+  "node_rss_kb": 11812
+}

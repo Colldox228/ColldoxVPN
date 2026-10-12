@@ -1,0 +1,53 @@
+{
+  "wireguard": {
+    "sent": 59,
+    "received": 59,
+    "loss_pct": 0.0,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.858,
+    "rtt_p95_ms": 1.7,
+    "first_ok_after_ms": 0.0
+  },
+  "avp-quic": {
+    "sent": 59,
+    "received": 59,
+    "loss_pct": 0.0,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.876,
+    "rtt_p95_ms": 2.28,
+    "first_ok_after_ms": 0.0
+  },
+  "bridge": {
+    "params": {
+      "loss_pct": 0.0,
+      "loss_burst": 1.0,
+      "delay_ms": 0.0,
+      "jitter_ms": 0.0,
+      "rate_mbit": 0.0,
+      "queue_kb": 1024,
+      "duplicate_pct": 100.0,
+      "replay_ms": 300.0,
+      "replay_pct": 100.0
+    },
+    "a_to_b": {
+      "received": 744420,
+      "forwarded": 741810,
+      "dropped_loss": 565,
+      "dropped_queue": 2301,
+      "duplicated": 256,
+      "replayed": 244,
+      "bytes": 1086587714
+    },
+    "b_to_a": {
+      "received": 91655,
+      "forwarded": 91722,
+      "dropped_loss": 107,
+      "dropped_queue": 0,
+      "duplicated": 174,
+      "replayed": 165,
+      "bytes": 16493384
+    }
+  }
+}

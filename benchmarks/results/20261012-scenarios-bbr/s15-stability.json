@@ -1,0 +1,13 @@
+{
+  "sent": 1186,
+  "received": 1186,
+  "loss_pct": 0.0,
+  "dup": 0,
+  "max_gap_ms": 500.0,
+  "rtt_p50_ms": 0.951,
+  "rtt_p95_ms": 7.86,
+  "first_ok_after_ms": 0.0,
+  "reconnects": 0,
+  "minutes": 10,
+  "node_rss_kb": 11740
+}

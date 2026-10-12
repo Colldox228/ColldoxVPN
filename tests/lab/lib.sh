@@ -198,7 +198,7 @@ node_start() {
     bg wgs $NS_S "${NODE_WRAP[@]}" env WG_PROCESS_FOREGROUND=1 "$WGGO" -f wgs0
     wait_for 5 inns $NS_S ip link show wgs0 || die "wireguard-go (server) did not start"
   fi
-  bg node $NS_S "${NODE_WRAP[@]}" "$BIN/aether-node" --config "$LAB/etc/node.toml" run
+  bg node $NS_S "${NODE_WRAP[@]}" "${NODE_BIN:-$BIN/aether-node}" --config "${NODE_CONF:-$LAB/etc/node.toml}" run
   wait_for 15 inns $NS_S bash -c "exec 3<>/dev/tcp/127.0.0.1/9810" || { cat "$LAB/node.log" >&2; die "node did not start"; }
 }
 

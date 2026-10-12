@@ -32,10 +32,12 @@ case "${1:-}" in
     t=${2:-wireguard}
     wg_client_down; avp_client_down
     if [ "$t" = wireguard ]; then wg_client_up phone; else avp_client_up phone "$t"; fi
-    inns $NS_C ping -c 2 -W 2 $NET_IP && log "client connected via $t"
+    if wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP; then log "client connected via $t"; else die "no traffic through the $t tunnel (see $LAB/*.log)"; fi
     ;;
   impair)
-    labnet "set loss=${2:-0} delay=${3:-0} rate=${4:-0}"
+    labnet loss "${2:-0}" >/dev/null
+    labnet delay "${3:-0}" >/dev/null
+    labnet rate "${4:-0}" >/dev/null
     log "impairment: loss=${2:-0}% delay=${3:-0}ms rate=${4:-0}Mbit (0 = unlimited)"
     ;;
   shell)

@@ -323,22 +323,29 @@ s20_least_privilege() {
   inns $NS_S ip link del wgs0 2>/dev/null || true
   inns $NS_S ip link del avp0 2>/dev/null || true
   inns $NS_S nft delete table inet aethervpn 2>/dev/null || true
-  # Only what aether-node.service grants: its own secrets and state, and
-  # CAP_NET_ADMIN + CAP_NET_BIND_SERVICE. (wireguard-go stands in for the
-  # kernel module here; its control socket directory must be writable.)
-  mkdir -p /run/wireguard
-  chown -R $u: "$LAB/etc/keys" "$LAB/etc/node.token" "$LAB/state" /run/wireguard
-  chmod 711 "$LAB/etc"; chmod 644 "$LAB/etc/node.toml"
+  # Everything the unprivileged node needs, in its own directory: the
+  # checkout may sit under a home directory other users cannot enter (CI).
+  # The node gets only what aether-node.service grants: its own keys, token
+  # and state, and CAP_NET_ADMIN + CAP_NET_BIND_SERVICE. (wireguard-go
+  # stands in for the kernel module; its socket directory must be writable.)
+  local d; d=$(mktemp -d /tmp/aether-s20.XXXXXX); chmod 755 "$d"
+  install -m 755 "$BIN/aether-node" "$d/aether-node"
+  install -m 755 "$WGGO" "$d/wireguard-go"
+  cp -a "$LAB/etc/keys" "$d/keys"; cp "$LAB/etc/node.token" "$d/node.token"; mkdir -p "$d/state"
+  sed -e "s|$LAB/etc/keys|$d/keys|; s|$LAB/etc/node.token|$d/node.token|; s|^state_dir = .*|state_dir = \"$d/state\"|" \
+    "$LAB/etc/node.toml" >"$d/node.toml"
+  chown -R $u: "$d/keys" "$d/node.token" "$d/state"; chmod 644 "$d/node.toml"
+  mkdir -p /run/wireguard; chown $u: /run/wireguard
   # Ubuntu ships /dev/net/tun as 0666; some hosts use 0600. install.sh then
   # grants the service group access — do the same here (restored below).
   local tun_mode tun_group; tun_mode=$(stat -c %a /dev/net/tun); tun_group=$(stat -c %G /dev/net/tun)
   [ "${tun_mode: -1}" = 6 ] || { chgrp $u /dev/net/tun; chmod 660 /dev/net/tun; }
   local caps=-all,+net_admin,+net_bind_service saved_wggo=$WGGO
-  install -m 755 "$WGGO" "$LAB/wireguard-go"; WGGO="$LAB/wireguard-go"
+  WGGO="$d/wireguard-go"; NODE_BIN="$d/aether-node"; NODE_CONF="$d/node.toml"
   NODE_WRAP=(setpriv "--reuid=$u" "--regid=$u" --clear-groups "--inh-caps=$caps" "--ambient-caps=$caps" "--bounding-set=$caps" --no-new-privs)
   node_start
-  local pid; pid=$(pgrep -u $u -f 'aether-node --config' | head -1)
-  check $sc "node runs as an unprivileged user" test -n "$pid"
+  local pid; pid=$(pid_of node)
+  check $sc "node runs as an unprivileged user" test "$(ps -o user= -p "$pid" 2>/dev/null)" = $u
   check $sc "node has only CAP_NET_ADMIN and CAP_NET_BIND_SERVICE" grep -q '^CapEff:[[:space:]]*0000000000001400$' "/proc/$pid/status"
   check $sc "node reports to the control plane" wait_for 15 node_reported
   check $sc "firewall table created without root" inns $NS_S nft list table inet aethervpn
@@ -349,11 +356,11 @@ s20_least_privilege() {
   if avp_client_up phone avp-quic; then result $sc "avp works with an unprivileged node" PASS; else result $sc "avp works with an unprivileged node" FAIL; fi
   avp_client_down
   stop node; stop wgs
-  NODE_WRAP=(); WGGO=$saved_wggo
+  NODE_WRAP=(); WGGO=$saved_wggo; unset NODE_BIN NODE_CONF
   inns $NS_S ip link del wgs0 2>/dev/null || true
-  chown -R root: "$LAB/etc/keys" "$LAB/etc/node.token" "$LAB/state" /run/wireguard
-  chmod 700 "$LAB/etc"
+  chown root: /run/wireguard
   chgrp "$tun_group" /dev/net/tun; chmod "$tun_mode" /dev/net/tun
+  rm -rf "$d"
   node_start
 }
 
