@@ -1,0 +1,121 @@
+{
+  "description": "Network diagnosis vectors. Each case: probe report -> expected verdict and recommendation. Shared by common/netadapt (Rust) and android/core (Kotlin).",
+  "cases": [
+    {
+      "name": "everything works, stable transport preferred on equal rtt",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 40.0},
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 40.0}
+      ]},
+      "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "wireguard"}
+    },
+    {
+      "name": "device offline",
+      "report": {"network_available": false, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "network_unreachable"}
+      ]},
+      "verdict": "no_network", "recommendation": null
+    },
+    {
+      "name": "udp blocked, tcp works",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 70.0}
+      ]},
+      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "avp-tls"}
+    },
+    {
+      "name": "one port blocked, other transport works",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 55.0}
+      ]},
+      "verdict": "partially_blocked", "recommendation": {"server_id": "fra", "transport": "avp-quic"}
+    },
+    {
+      "name": "backup server reachable, primary not",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "ams", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 61.0}
+      ]},
+      "verdict": "partially_blocked", "recommendation": {"server_id": "ams", "transport": "wireguard"}
+    },
+    {
+      "name": "internet works but nothing reaches the server",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "timeout"}
+      ]},
+      "verdict": "server_unreachable", "recommendation": null
+    },
+    {
+      "name": "connections cut during setup",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "interrupted"}
+      ]},
+      "verdict": "handshake_interrupted", "recommendation": null
+    },
+    {
+      "name": "allowed transports blocked, others forbidden by policy",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "not_allowed"}
+      ]},
+      "verdict": "policy_restricted", "recommendation": null
+    },
+    {
+      "name": "dns failure for host-name server",
+      "report": {"network_available": true, "dns_failed_servers": ["fra"], "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "dns_failure"}
+      ]},
+      "verdict": "dns_failure", "recommendation": null
+    },
+    {
+      "name": "identity mismatch is surfaced even if another server works",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "pin_mismatch"},
+        {"key": {"server_id": "ams", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 30.0}
+      ]},
+      "verdict": "server_identity_mismatch", "recommendation": {"server_id": "ams", "transport": "wireguard"}
+    },
+    {
+      "name": "revoked",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "revoked"}
+      ]},
+      "verdict": "access_revoked", "recommendation": null
+    },
+    {
+      "name": "not registered",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "auth_failed"}
+      ]},
+      "verdict": "not_registered", "recommendation": null
+    },
+    {
+      "name": "incompatible versions",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "incompatible"}
+      ]},
+      "verdict": "incompatible", "recommendation": null
+    },
+    {
+      "name": "server busy",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "server_full"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "rate_limited"}
+      ]},
+      "verdict": "server_busy", "recommendation": null
+    },
+    {
+      "name": "lowest rtt wins among working",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 90.0},
+        {"key": {"server_id": "ams", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 35.5}
+      ]},
+      "verdict": "ok", "recommendation": {"server_id": "ams", "transport": "wireguard"}
+    }
+  ]
+}

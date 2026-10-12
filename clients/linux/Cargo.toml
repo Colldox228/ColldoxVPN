@@ -1,0 +1,23 @@
+[package]
+name = "aether-client"
+description = "AetherVPN Linux client: AVP tunnel, diagnostics, WireGuard config export."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+avp-proto.workspace = true
+avp-transport.workspace = true
+aether-common.workspace = true
+aether-netadapt.workspace = true
+tokio.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+boringtun.workspace = true
+ipnet.workspace = true

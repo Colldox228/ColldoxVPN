@@ -1,0 +1,36 @@
+[package]
+name = "avp-proto-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+avp-proto = { path = "../avp-proto" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "control_message"
+path = "fuzz_targets/control_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream_records"
+path = "fuzz_targets/stream_records.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ip_packet"
+path = "fuzz_targets/ip_packet.rs"
+test = false
+doc = false
+bench = false

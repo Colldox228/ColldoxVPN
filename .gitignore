@@ -1,0 +1,39 @@
+# Rust
+/target/
+**/target/
+protocol/fuzz/corpus/
+protocol/fuzz/artifacts/
+protocol/fuzz/coverage/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/src/main/jniLibs/
+*.apk
+*.aab
+*.keystore
+*.jks
+!android/app/debug-placeholder.keep
+
+# Secrets and runtime state — never commit
+*.key
+*.pem
+*.token
+*.aether
+secrets/
+/lab-run/
+benchmarks/results/raw/
+.env
+*.db
+*.db-wal
+*.db-shm
+
+# Editors / OS
+.DS_Store
+.vscode/
+*.swp
+__pycache__/

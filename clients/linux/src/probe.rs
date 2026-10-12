@@ -1,0 +1,226 @@
+//! Network diagnostics: probes every (server, transport) of a profile and
+//! explains the result (`aether-client probe`).
+
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
+
+use aether_common::{Key32, Profile, Secret32, ServerEntry, TransportKind};
+use aether_netadapt::{diagnose, CandidateKey, Diagnosis, FailureKind, ProbeOutcome, ProbeReport, ProbeResult, Verdict};
+use avp_transport::{ClientSettings, ConnectError, Identity, KeyPin};
+use boringtun::noise::{Tunn, TunnResult};
+use boringtun::x25519::{PublicKey, StaticSecret};
+use serde::Serialize;
+use tokio::net::UdpSocket;
+
+/// Resolves the server host. A DNS failure is reported separately because it
+/// needs a different fix than a blocked port.
+pub async fn resolve(host: &str, port: u16) -> Result<SocketAddr, FailureKind> {
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return Ok(SocketAddr::new(ip, port));
+    }
+    match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host, port))).await {
+        Ok(Ok(mut addrs)) => addrs.next().ok_or(FailureKind::DnsFailure),
+        _ => Err(FailureKind::DnsFailure),
+    }
+}
+
+fn io_kind(e: &std::io::Error) -> FailureKind {
+    use std::io::ErrorKind::*;
+    match e.kind() {
+        ConnectionRefused => FailureKind::Refused,
+        NetworkUnreachable | HostUnreachable | AddrNotAvailable => FailureKind::NetworkUnreachable,
+        TimedOut => FailureKind::Timeout,
+        _ => FailureKind::NetworkUnreachable,
+    }
+}
+
+/// Performs one real WireGuard handshake (Noise IK) with the server. A
+/// response proves that UDP reaches the server in both directions and that
+/// the server knows this device. WireGuard deliberately never answers unknown
+/// peers, so "not registered" looks like a timeout.
+pub async fn wireguard_handshake(
+    server: SocketAddr,
+    device_private: &Secret32,
+    server_public: &Key32,
+    psk: &Secret32,
+    timeout: Duration,
+) -> Result<Duration, FailureKind> {
+    let local: SocketAddr = if server.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }.parse().unwrap();
+    let sock = UdpSocket::bind(local).await.map_err(|e| io_kind(&e))?;
+    sock.connect(server).await.map_err(|e| io_kind(&e))?;
+    let mut tunn = Tunn::new(
+        StaticSecret::from(*device_private.expose()),
+        PublicKey::from(server_public.0),
+        Some(*psk.expose()),
+        None,
+        rand::random::<u32>() >> 8,
+        None,
+    );
+    let mut buf = vec![0u8; 2048];
+    let init = match tunn.format_handshake_initiation(&mut buf, true) {
+        TunnResult::WriteToNetwork(p) => p.to_vec(),
+        _ => return Err(FailureKind::LocalError),
+    };
+    let start = Instant::now();
+    sock.send(&init).await.map_err(|e| io_kind(&e))?;
+    let mut rbuf = vec![0u8; 2048];
+    let n = match tokio::time::timeout(timeout, sock.recv(&mut rbuf)).await {
+        Err(_) => return Err(FailureKind::Timeout),
+        Ok(Err(e)) => return Err(io_kind(&e)),
+        Ok(Ok(n)) => n,
+    };
+    let rtt = start.elapsed();
+    let mut out = vec![0u8; 2048];
+    match tunn.decapsulate(None, &rbuf[..n], &mut out) {
+        TunnResult::WriteToNetwork(_) | TunnResult::Done => Ok(rtt),
+        // A cookie reply means the server is under load (WireGuard DoS mitigation).
+        TunnResult::Err(boringtun::noise::errors::WireGuardError::UnderLoad) => Err(FailureKind::RateLimited),
+        _ => Err(FailureKind::ProtocolError),
+    }
+}
+
+pub fn connect_error_kind(e: &ConnectError) -> FailureKind {
+    FailureKind::from_identifier(e.kind())
+}
+
+/// Authenticated AVP probe session: handshake + `pings` PINGs.
+pub async fn avp_probe(
+    server: SocketAddr,
+    pins: Vec<KeyPin>,
+    identity: &Identity,
+    pings: u32,
+) -> Result<(f64, f64), FailureKind> {
+    let mut cs = ClientSettings::new(server, pins);
+    cs.probe_only = true;
+    cs.connect_timeout = Duration::from_secs(5);
+    let sess = avp_transport::connect(&cs, identity, None).await.map_err(|e| connect_error_kind(&e))?;
+    // The data plane must run so control-stream PONGs are processed.
+    let (tun, _h) = avp_transport::packet_io::mem::pair(1);
+    let runner = sess.clone();
+    let task = tokio::spawn(async move { runner.run(std::sync::Arc::new(tun)).await });
+    let mut rtts = Vec::new();
+    for _ in 0..pings {
+        if let Some(r) = sess.ping(Duration::from_millis(1500)).await {
+            rtts.push(r.as_secs_f64() * 1000.0);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    sess.close().await;
+    task.abort();
+    if rtts.is_empty() {
+        return Err(FailureKind::Timeout);
+    }
+    rtts.sort_by(|a, b| a.total_cmp(b));
+    let median = rtts[rtts.len() / 2];
+    let loss = 1.0 - rtts.len() as f64 / f64::from(pings);
+    Ok((median, loss))
+}
+
+fn pins_of(server: &ServerEntry) -> Vec<KeyPin> {
+    server.avp.as_ref().map(|a| a.pins.iter().filter_map(|p| KeyPin::from_hex(p)).collect()).unwrap_or_default()
+}
+
+/// Whether the device has a default route (Linux).
+fn network_available() -> bool {
+    std::process::Command::new("ip")
+        .args(["route", "show", "default"])
+        .output()
+        .map(|o| !o.stdout.is_empty())
+        .unwrap_or(true)
+        || std::process::Command::new("ip")
+            .args(["-6", "route", "show", "default"])
+            .output()
+            .map(|o| !o.stdout.is_empty())
+            .unwrap_or(false)
+}
+
+#[derive(Serialize)]
+pub struct FullReport {
+    pub report: ProbeReport,
+    pub diagnosis: Diagnosis,
+}
+
+pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) -> FullReport {
+    let identity = Identity::from_seed(profile.avp_key_seed.expose(), "aether-device").expect("valid seed");
+    let mut probes = Vec::new();
+    let mut dns_failed = Vec::new();
+    for server in &profile.servers {
+        let allowed = profile.transports_for(server, experimental);
+        let mut all = Vec::new();
+        if server.wg.is_some() {
+            all.push(TransportKind::Wireguard);
+        }
+        if let Some(a) = &server.avp {
+            if a.quic_port.is_some() {
+                all.push(TransportKind::AvpQuic);
+            }
+            if a.tls_port.is_some() {
+                all.push(TransportKind::AvpTls);
+            }
+        }
+        for t in all {
+            let key = CandidateKey::new(&server.id, t.as_str());
+            if !allowed.contains(&t) {
+                probes.push(ProbeResult { key, outcome: ProbeOutcome::NotAllowed });
+                continue;
+            }
+            let outcome = match probe_one(profile, server, t, &identity).await {
+                Ok(rtt_ms) => ProbeOutcome::Ok { rtt_ms },
+                Err(kind) => {
+                    if kind == FailureKind::DnsFailure && !dns_failed.contains(&server.id) {
+                        dns_failed.push(server.id.clone());
+                    }
+                    ProbeOutcome::Failed { kind }
+                }
+            };
+            probes.push(ProbeResult { key, outcome });
+        }
+    }
+    let report = ProbeReport {
+        network_available: assume_network || network_available(),
+        dns_failed_servers: dns_failed,
+        probes,
+    };
+    let diagnosis = diagnose(&report);
+    FullReport { report, diagnosis }
+}
+
+async fn probe_one(profile: &Profile, server: &ServerEntry, t: TransportKind, identity: &Identity) -> Result<f64, FailureKind> {
+    match t {
+        TransportKind::Wireguard => {
+            let wg = server.wg.as_ref().ok_or(FailureKind::LocalError)?;
+            let addr = resolve(&server.host, wg.port).await?;
+            let rtt = wireguard_handshake(addr, &profile.wg_private_key, &wg.public_key, &profile.wg_preshared_key, Duration::from_secs(4)).await?;
+            Ok(rtt.as_secs_f64() * 1000.0)
+        }
+        TransportKind::AvpQuic => {
+            let port = server.avp.as_ref().and_then(|a| a.quic_port).ok_or(FailureKind::LocalError)?;
+            let addr = resolve(&server.host, port).await?;
+            avp_probe(addr, pins_of(server), identity, 5).await.map(|(rtt, _)| rtt)
+        }
+        TransportKind::AvpTls => {
+            let port = server.avp.as_ref().and_then(|a| a.tls_port).ok_or(FailureKind::LocalError)?;
+            let addr = resolve(&server.host, port).await?;
+            crate::tls_probe(addr, pins_of(server), identity).await
+        }
+    }
+}
+
+/// Human-readable explanation of a verdict (Russian, matching the app).
+pub fn explain(v: Verdict) -> &'static str {
+    match v {
+        Verdict::Ok => "Все разрешённые способы подключения работают.",
+        Verdict::NoNetwork => "Нет подключения к интернету на этом устройстве. Проверьте Wi-Fi или мобильные данные.",
+        Verdict::DnsFailure => "Не удаётся определить адрес сервера (ошибка DNS). Попробуйте другую сеть или укажите сервер по IP.",
+        Verdict::PartiallyBlocked => "Часть способов подключения в этой сети недоступна. Можно использовать рекомендованный вариант.",
+        Verdict::UdpBlocked => "Эта сеть, похоже, блокирует UDP. Работает только подключение через TCP (AVP/TLS).",
+        Verdict::HandshakeInterrupted => "Соединения обрываются на этапе установления. Вероятно, сеть фильтрует такие подключения.",
+        Verdict::ServerUnreachable => "Интернет работает, но сервер не отвечает ни по одному способу. Сервер выключен или недоступен из этой сети.",
+        Verdict::PolicyRestricted => "Разрешённые администратором способы подключения в этой сети не работают. Обратитесь к администратору VPN.",
+        Verdict::ServerBusy => "Сервер перегружен или перезапускается. Подключение будет повторено позже.",
+        Verdict::ServerIdentityMismatch => "Сервер предъявил другой ключ, чем указан в профиле. Подключение остановлено: возможен перехват или устаревший профиль.",
+        Verdict::AccessRevoked => "Доступ этого устройства отозван администратором.",
+        Verdict::NotRegistered => "Сервер не знает это устройство. Возможно, профиль ещё не применён на сервере или удалён.",
+        Verdict::Incompatible => "Версии приложения и сервера несовместимы. Обновите приложение или сервер.",
+    }
+}
