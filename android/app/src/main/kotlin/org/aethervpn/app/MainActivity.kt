@@ -18,16 +18,26 @@ import org.aethervpn.app.ui.theme.AetherTheme
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    /** What to do once the user has granted the VPN permission. */
+    private var afterConsent: (() -> Unit)? = null
+
     /** Android's own consent dialog for creating a VPN. */
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == RESULT_OK) vm.connect() else vm.vpnPermissionDenied()
+        val action = afterConsent
+        afterConsent = null
+        if (r.resultCode == RESULT_OK) action?.invoke() else vm.vpnPermissionDenied()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleIntent(intent)
-        val actions = PlatformActions(connect = ::connectWithConsent, openSystemVpnSettings = ::openVpnSettings)
+        val actions = PlatformActions(
+            connect = { withVpnConsent(vm::connect) },
+            // WireGuard diagnostics bring up a short-lived VPN: needs the same permission.
+            runDiagnostics = { withVpnConsent(vm::runDiagnostics) },
+            openSystemVpnSettings = ::openVpnSettings,
+        )
         setContent {
             AetherTheme {
                 AppRoot(vm, actions)
@@ -48,9 +58,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun connectWithConsent() {
+    private fun withVpnConsent(action: () -> Unit) {
         val consent = VpnService.prepare(this)
-        if (consent == null) vm.connect() else vpnConsent.launch(consent)
+        if (consent == null) {
+            action()
+        } else {
+            afterConsent = action
+            vpnConsent.launch(consent)
+        }
     }
 
     private fun openVpnSettings() {

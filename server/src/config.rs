@@ -211,7 +211,8 @@ fn default_max_sessions() -> usize {
     1024
 }
 fn default_cc() -> String {
-    "cubic".into()
+    // Measured: CUBIC collapses on random loss (see QuicParams::default).
+    "bbr".into()
 }
 fn default_keepalive() -> u64 {
     20

@@ -59,6 +59,7 @@ private const val LOG = "log"
 /** Actions that need the Activity (VPN permission, system settings). */
 class PlatformActions(
     val connect: () -> Unit,
+    val runDiagnostics: () -> Unit,
     val openSystemVpnSettings: () -> Unit,
 )
 
@@ -176,7 +177,7 @@ fun AppRoot(vm: AppViewModel, platform: PlatformActions) {
                     diag = diag,
                     state = state,
                     profile = profile,
-                    onRun = vm::runDiagnostics,
+                    onRun = platform.runDiagnostics,
                     onApply = vm::applyRecommendation,
                     onConnect = {
                         platform.connect()

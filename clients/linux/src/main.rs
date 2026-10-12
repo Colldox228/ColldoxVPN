@@ -55,8 +55,9 @@ enum Cmd {
         /// Requested tunnel MTU (the server may lower it).
         #[arg(long, default_value_t = 1380)]
         mtu: u16,
-        /// QUIC congestion controller: cubic | bbr | newreno.
-        #[arg(long, default_value = "cubic")]
+        /// QUIC congestion controller: bbr | cubic | newreno (bbr: measured
+        /// to tolerate random loss far better, see benchmarks/).
+        #[arg(long, default_value = "bbr")]
         congestion: avp_transport::Congestion,
         #[arg(long, default_value_t = 5)]
         stats_interval: u64,

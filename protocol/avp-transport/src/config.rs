@@ -55,7 +55,11 @@ impl Default for QuicParams {
             initial_mtu: 1400,
             min_mtu: 1400,
             max_udp_payload: 1452,
-            congestion: Congestion::Cubic,
+            // BBR, not CUBIC: tunnel datagrams share the QUIC congestion
+            // controller, and loss-based CUBIC collapses on random loss
+            // (lab, 1 % loss, 20 ms: CUBIC 3 Mbit/s vs BBR 86 Mbit/s;
+            // benchmarks/results). quinn marks its BBR experimental.
+            congestion: Congestion::Bbr,
             datagram_send_buffer: 2 * 1024 * 1024,
             datagram_recv_buffer: 2 * 1024 * 1024,
         }

@@ -217,6 +217,8 @@ class TunnelManager(
         var tick = 0
         var silentProbes = 0
         var lastNet = network.current
+        var lastSent = -1L
+        var lastLost = 0L
         while (true) {
             delay(1_000)
             tick++
@@ -253,6 +255,17 @@ class TunnelManager(
                 // ~30 s without any answer while the phone has internet: the tunnel is dead.
                 if (silentProbes >= 3) return MonitorEnd.Lost(FailureKind.IDLE_TIMEOUT)
                 val a = sup.handle(Event.Measurement(key, m.rttMs, m.lossRatio), now(), Random.nextDouble())
+                if (a is Action.Connect && a.key != key) return MonitorEnd.Switch(a.key)
+            } else if (tick % 10 == 0 && gateway == null && st.sentPackets > 0) {
+                // AVP/QUIC: loss of the outer QUIC packets over the last 10 s
+                // (QUIC's own loss detection), RTT from QUIC. Too few packets
+                // in the window means "unknown", not "no loss".
+                val sent = st.sentPackets - lastSent
+                val loss = if (lastSent >= 0 && sent >= 20) ((st.lostPackets - lastLost).toDouble() / sent).coerceIn(0.0, 1.0) else null
+                lastSent = st.sentPackets
+                lastLost = st.lostPackets
+                if (loss != null) _traffic.value = _traffic.value.copy(lossPct = loss * 100)
+                val a = sup.handle(Event.Measurement(key, st.rttMs, loss), now(), Random.nextDouble())
                 if (a is Action.Connect && a.key != key) return MonitorEnd.Switch(a.key)
             }
         }

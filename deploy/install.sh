@@ -83,7 +83,11 @@ SERVER_NAME=${SERVER_NAME:-$SERVER_ID}
 
 # Kernel WireGuard (built into Ubuntu kernels; DKMS not needed).
 WG_MODULE=1
-modprobe -n wireguard 2>/dev/null || { WG_MODULE=0; warn "модуль ядра wireguard недоступен — WireGuard не запустится (AVP будет работать)."; }
+# Loaded already (/sys/module) or loadable (modprobe -n).
+if [ ! -d /sys/module/wireguard ] && ! modprobe -n wireguard 2>/dev/null; then
+  WG_MODULE=0
+  warn "модуль ядра wireguard недоступен — WireGuard не запустится (AVP будет работать)."
+fi
 
 # Ports: refuse to take ports somebody else uses.
 port_busy() { ss -H -l -n "$1" "sport = :$2" 2>/dev/null | grep -q .; }
@@ -263,7 +267,7 @@ if [ "$DRY_RUN" = 0 ] && [ "$(cat /proc/sys/net/ipv4/ip_forward)" != 1 ]; then
   run sysctl -q -w net.ipv4.ip_forward=1 || die "не удалось включить пересылку пакетов (net.ipv4.ip_forward): VPN не сможет выпускать клиентов в интернет"
 fi
 echo wireguard | write_file "$MODULES_FILE" 0644 root:root
-[ $WG_MODULE = 1 ] && run modprobe wireguard
+if [ $WG_MODULE = 1 ] && [ ! -d /sys/module/wireguard ]; then run modprobe wireguard; fi
 if [ $TUN_FIX = 1 ]; then
   echo "KERNEL==\"tun\", GROUP=\"$SVC_USER\", MODE=\"0660\"" | write_file /etc/udev/rules.d/60-aethervpn-tun.rules 0644 root:root
   run chgrp "$SVC_USER" /dev/net/tun

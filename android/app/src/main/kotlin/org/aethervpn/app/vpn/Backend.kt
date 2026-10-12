@@ -21,6 +21,9 @@ data class BackendStatus(
     val alive: Boolean?,
     val endReason: FailureKind? = null,
     val rttMs: Double? = null,
+    /** Cumulative outer-transport packets sent / lost (AVP/QUIC), if known. */
+    val sentPackets: Long = 0,
+    val lostPackets: Long = 0,
 )
 
 /** A transport implementation (WireGuard or AVP). */

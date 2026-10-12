@@ -50,9 +50,12 @@ interface = "avp0"
 ipv4 = "10.67.0.0/16"
 ipv6 = "fd42:a37b:91c0:2::/64"
 max_mtu = 1380
-max_sessions = 1000
-congestion = "cubic"
-keepalive_s = 15
+max_sessions = 1024
+# QUIC congestion control for AVP: bbr (default) | cubic | newreno.
+# Measured in the lab: with 1 % random loss CUBIC drops to ~3 Mbit/s,
+# BBR keeps ~86 Mbit/s (benchmarks/results). quinn marks BBR experimental.
+congestion = "bbr"
+keepalive_s = 20
 idle_timeout_s = 60
 # Handshake rate limit per source address (CGNAT puts many users behind one
 # address; keep these generous).

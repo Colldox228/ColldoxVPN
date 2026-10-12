@@ -32,7 +32,7 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Shared test vectors are up to date
         run: |
-          cargo run -q --locked -p aether-common --example gen_profile_vectors
+          cargo run -q --locked -p aether-common --example gen_profile_vectors -- tests/vectors/profile
           git diff --exit-code tests/vectors
 
   supply-chain:

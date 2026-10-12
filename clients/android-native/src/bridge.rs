@@ -138,6 +138,10 @@ pub struct Status {
     pub rx: u64,
     pub tx: u64,
     pub rtt_ms: Option<f64>,
+    /// Cumulative QUIC packets sent / declared lost (path loss estimate;
+    /// zero for the TLS binding).
+    pub sent_packets: u64,
+    pub lost_packets: u64,
 }
 
 impl Status {
@@ -156,6 +160,8 @@ impl Status {
             rx: 0,
             tx: 0,
             rtt_ms: None,
+            sent_packets: 0,
+            lost_packets: 0,
         }
     }
 
@@ -294,6 +300,8 @@ impl Tunnel {
                 st.rx = stats.rx_bytes;
                 st.tx = stats.tx_bytes;
                 st.rtt_ms = Some(stats.rtt.as_secs_f64() * 1000.0);
+                st.sent_packets = stats.sent_packets;
+                st.lost_packets = stats.lost_packets;
             }
         }
         st

@@ -75,6 +75,8 @@ data class NativeStatus(
     val rx: Long = 0,
     val tx: Long = 0,
     val rtt_ms: Double? = null,
+    val sent_packets: Long = 0,
+    val lost_packets: Long = 0,
 )
 
 private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -248,6 +250,8 @@ class AvpBackend(
             alive = !ended,
             endReason = if (ended) FailureKind.fromIdentifier(st.kind ?: "reset") else null,
             rttMs = st.rtt_ms,
+            sentPackets = st.sent_packets,
+            lostPackets = st.lost_packets,
         )
     }
 

@@ -42,13 +42,22 @@ check_tools() {
 
 noofload() { inns "$1" ethtool -K "$2" tso off gso off gro off tx off rx off >/dev/null 2>&1 || true; }
 
+# A pid file holds "<pid> <start time>": a stale file never kills an
+# unrelated process that reused the PID.
+pid_ok() {
+  local f=$1 pid st
+  [ -f "$f" ] || return 1
+  read -r pid st <"$f" || return 1
+  [ -n "$pid" ] && [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)" = "${st:-x}" ]
+}
+
 lab_down() {
   for p in "$LAB"/*.pid; do
-    [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null || true
+    pid_ok "$p" && kill "$(cut -d' ' -f1 "$p")" 2>/dev/null || true
   done
   sleep 0.3
   for p in "$LAB"/*.pid; do
-    [ -f "$p" ] && kill -9 "$(cat "$p")" 2>/dev/null || true
+    pid_ok "$p" && kill -9 "$(cut -d' ' -f1 "$p")" 2>/dev/null || true
     rm -f "$p"
   done
   for ns in $NS_C $NS_R $NS_S $NS_N; do ip netns del "$ns" 2>/dev/null || true; done
@@ -59,20 +68,20 @@ lab_down() {
 bg() {
   local name=$1 ns=$2; shift 2
   ip netns exec "$ns" "$@" >"$LAB/$name.log" 2>&1 &
-  echo $! >"$LAB/$name.pid"
+  echo "$! $(awk '{print $22}' "/proc/$!/stat" 2>/dev/null)" >"$LAB/$name.pid"
 }
 
 stop() {
-  local name=$1 sig=${2:-TERM}
-  if [ -f "$LAB/$name.pid" ]; then
-    kill -s "$sig" "$(cat "$LAB/$name.pid")" 2>/dev/null || true
-    for _ in $(seq 1 50); do kill -0 "$(cat "$LAB/$name.pid")" 2>/dev/null || break; sleep 0.1; done
-    kill -9 "$(cat "$LAB/$name.pid")" 2>/dev/null || true
-    rm -f "$LAB/$name.pid"
+  local name=$1 sig=${2:-TERM} pid
+  if pid_ok "$LAB/$name.pid"; then
+    pid=$(cut -d' ' -f1 "$LAB/$name.pid")
+    kill -s "$sig" "$pid" 2>/dev/null || true
+    for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    kill -9 "$pid" 2>/dev/null || true
   fi
+  rm -f "$LAB/$name.pid"
 }
-
-pid_of() { cat "$LAB/$1.pid" 2>/dev/null; }
+pid_of() { if pid_ok "$LAB/$1.pid"; then cut -d' ' -f1 "$LAB/$1.pid"; fi; }
 
 # wait_for <seconds> <command...>
 wait_for() {
@@ -127,7 +136,7 @@ bridge_start() {
 
 write_configs() {
   # write_configs <ipv6_egress true|false> [congestion]
-  local v6=${1:-true} cc=${2:-cubic}
+  local v6=${1:-true} cc=${2:-bbr}
   mkdir -p "$LAB/etc/keys" "$LAB/state"
   chmod 700 "$LAB/etc" "$LAB/etc/keys"
   cat >"$LAB/etc/control.toml" <<EOF
@@ -195,7 +204,7 @@ node_start() {
 
 stack_up() {
   # stack_up <ipv6_egress> [congestion]
-  write_configs "${1:-true}" "${2:-cubic}"
+  write_configs "${1:-true}" "${2:-bbr}"
   control_start
   inns $NS_S "$BIN/aether-node" --config "$LAB/etc/node.toml" init-keys >/dev/null
   if [ ! -f "$LAB/etc/node.token" ]; then

@@ -32,8 +32,12 @@ iperf_run() {
   local cp sp c0 s0 c1 s1 j
   cp=$(client_pids "${t%%:*}"); sp=$(server_pids "${t%%:*}")
   c0=$(cpu_of $cp); s0=$(cpu_of $sp)
-  j=$(inns $NS_C iperf3 -c $NET_IP -t "$DUR" -J "${rflag[@]}" 2>/dev/null || echo '{}')
+  # A run that hangs on a broken path must not stall the whole matrix.
+  j=$(timeout $((DUR + 30)) ip netns exec $NS_C iperf3 -c $NET_IP -t "$DUR" --connect-timeout 10000 -J "${rflag[@]}" 2>/dev/null || true)
+  echo "$j" | jq -e . >/dev/null 2>&1 || j='{"error":"iperf3 produced no result (timeout)"}'
   c1=$(cpu_of $cp); s1=$(cpu_of $sp)
+  num() { [[ "$1" =~ ^[0-9.]+$ ]] && echo "$1" || echo 0; }
+  c0=$(num "$c0"); c1=$(num "$c1"); s0=$(num "$s0"); s1=$(num "$s1")
   echo "$j" | jq -c --arg d "$dir" --argjson cc "$(sub "$c1" "$c0")" --argjson sc "$(sub "$s1" "$s0")" --argjson dur "$DUR" '{
       dir: $d,
       mbit: ((.end.sum_received.bits_per_second // 0) / 1e6),
@@ -74,9 +78,10 @@ measure() {
     fi
     labnet loss "$loss" >/dev/null
     local ping up down
-    ping=$(inns $NS_C ping -i 0.1 -c 50 -W 1 $NET_IP 2>/dev/null | python3 "$ROOT/tests/lab/pingstats.py" 0.1)
+    ping=$(inns $NS_C ping -i 0.1 -c 50 -W 1 $NET_IP 2>/dev/null | python3 "$ROOT/tests/lab/pingstats.py" 0.1 || true)
     up=$(iperf_run "$tr" up)
     down=$(iperf_run "$tr" down)
+    for v in ping up down; do echo "${!v}" | jq -e . >/dev/null 2>&1 || printf -v "$v" '%s' '{"error":"no data"}'; done
     local rss_c rss_s
     rss_c=$(rss_kb "$(client_pids "${tr%%:*}")"); rss_s=$(rss_kb "$(server_pids "${tr%%:*}")")
     jq -cn --arg c "$cond" --arg t "$tr" --argjson loss "$loss" --argjson delay "$delay" --argjson rate "$rate" \
