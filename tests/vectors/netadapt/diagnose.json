@@ -26,6 +26,15 @@
       "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "avp-tls"}
     },
     {
+      "name": "udp rejected with ICMP, tcp works",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "refused"},
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 70.0}
+      ]},
+      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "avp-tls"}
+    },
+    {
       "name": "one port blocked, other transport works",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
@@ -108,6 +117,23 @@
         {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "rate_limited"}
       ]},
       "verdict": "server_busy", "recommendation": null
+    },
+    {
+      "name": "stable transport preferred when experimental ones are only slightly faster",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 1.2},
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 0.7},
+        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 0.6}
+      ]},
+      "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "wireguard"}
+    },
+    {
+      "name": "experimental transport recommended when clearly better",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 120.0},
+        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 40.0}
+      ]},
+      "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "avp-quic"}
     },
     {
       "name": "lowest rtt wins among working",

@@ -33,6 +33,8 @@ data class WgEndpoint(
     val ipv4: String? = null,
     val ipv6: String? = null,
     val mtu: Int,
+    /** Server address inside the tunnel (latency probes, speed test). */
+    val gateway: String? = null,
 )
 
 @Serializable
@@ -71,6 +73,8 @@ data class Profile(
     @SerialName("wg_private_key") val wgPrivateKey: String,
     @SerialName("wg_preshared_key") val wgPresharedKey: String,
     @SerialName("avp_key_seed") val avpKeySeed: String,
+    /** Diagnostics-only WireGuard key (server peer without allowed IPs). */
+    @SerialName("wg_probe_key") val wgProbeKey: String? = null,
     val dns: List<String>,
     val servers: List<ServerEntry>,
     val policy: Policy = Policy(),
@@ -102,7 +106,7 @@ data class Profile(
         require(validText(deviceId, 64) && validText(deviceName, 64)) { "device id/name" }
         require(dns.size <= MAX_DNS && dns.all(::isIpLiteral)) { "dns" }
         require(servers.isNotEmpty() && servers.size <= MAX_SERVERS) { "profile must list 1..32 servers" }
-        listOf(wgPrivateKey, wgPresharedKey, avpKeySeed).forEach { require(isKey32(it)) { "key must be base64 of 32 bytes" } }
+        listOfNotNull(wgPrivateKey, wgPresharedKey, avpKeySeed, wgProbeKey).forEach { require(isKey32(it)) { "key must be base64 of 32 bytes" } }
         val ids = HashSet<String>()
         for (s in servers) {
             require(validText(s.id, 64) && ids.add(s.id)) { "server id '${s.id}' is empty or duplicated" }
@@ -117,6 +121,7 @@ data class Profile(
                 require(wg.ipv4 == null || isCidr(wg.ipv4, v6 = false)) { "WireGuard IPv4 address" }
                 require(wg.ipv6 == null || isCidr(wg.ipv6, v6 = true)) { "WireGuard IPv6 address" }
                 require(wg.mtu in 1280..1500) { "WireGuard MTU must be 1280..=1500" }
+                require(wg.gateway == null || isIpLiteral(wg.gateway)) { "WireGuard gateway" }
             }
             s.avp?.let { avp ->
                 require(avp.quicPort != null || avp.tlsPort != null) { "AVP endpoint without ports" }
@@ -142,7 +147,8 @@ data class Profile(
         const val MAX_DNS = 4
         const val MAX_INPUT = 16 * 1024
 
-        private val json = Json { ignoreUnknownKeys = false; explicitNulls = false; encodeDefaults = true }
+        // Unknown fields are ignored (forward compatibility); breaking changes bump `v`.
+        private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
         /** Parses a link (`aether://import/…`), raw JSON or file contents. */
         fun parse(input: String): Profile {

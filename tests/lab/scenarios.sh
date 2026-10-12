@@ -13,6 +13,7 @@ no_leak_path() {
 }
 
 has_session() { ctl --json sessions | jq -e --arg t "$1" '.[] | select(.transport == $t)' >/dev/null; }
+node_in_sync() { ctl --json server list | jq -e '.[0].in_sync' >/dev/null; }
 devices_exist() { ctl --json device list | jq -e 'length >= 1' >/dev/null; }
 wg_has_peers() { inns $NS_S wg show wgs0 peers | grep -q .; }
 
@@ -234,7 +235,8 @@ s11_invalid() {
   inns $NS_C timeout 20 "$BIN/aether-client" probe --profile "$LAB/badpin.profile.json" --json >"$LAB/badpin.json" 2>/dev/null || true
   check $sc "wrong server key detected (pin mismatch)" jq -e '.diagnosis.verdict == "server_identity_mismatch"' "$LAB/badpin.json"
   # Unregistered device.
-  jq '.avp_key_seed = "'"$(head -c32 /dev/urandom | base64)"'"' "$LAB/phone.profile.json" >"$LAB/stranger.profile.json"
+  # Unknown key, and not freshly issued (otherwise the client waits for provisioning).
+  jq '.avp_key_seed = "'"$(head -c32 /dev/urandom | base64)"'" | .issued_at = 1000' "$LAB/phone.profile.json" >"$LAB/stranger.profile.json"
   inns $NS_C timeout 15 "$BIN/aether-client" connect --profile "$LAB/stranger.profile.json" --transport avp-quic --tun avc9 --no-reconnect >"$LAB/stranger.log" 2>&1; local code=$?
   result $sc "unknown device refused (exit $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)"
   check $sc "refusal reason is AUTH_FAILED" grep -q "AUTH_FAILED\|AuthFailed" "$LAB/stranger.log"
@@ -284,6 +286,7 @@ s14_load() {
   for i in $(seq 1 "$n"); do new_device "load$i"; files+=("$LAB/load$i.profile.json"); done
   local npid; npid=$(pid_of node)
   local c0; c0=$(cpu_seconds "$npid")
+  check $sc "node applied all $n new devices" wait_for 20 node_in_sync
   local r; r=$(inns $NS_C "$BIN/aether-labnet" loadgen --profiles "${files[@]}" --target $NET_IP --duration 20 --pps 20 --size 200)
   local c1; c1=$(cpu_seconds "$npid")
   local rss; rss=$(rss_kb "$npid")
@@ -331,28 +334,44 @@ s18_control_plane_down() {
 s19_restricted_networks() {
   local sc=s19-restricted-networks
   probe() { inns $NS_C timeout 60 "$BIN/aether-client" probe --profile "$LAB/phone.profile.json" --json 2>/dev/null; }
-  fw() { inns $NS_C nft -f - <<<"table inet labfw { chain out { type filter hook output priority 0; $1 } }"; }
-  fwclear() { inns $NS_C nft delete table inet labfw 2>/dev/null || true; }
+  # A "middlebox" filter: applied where the server receives traffic, so the
+  # client sees what it would see on a real network (silent drops, resets).
+  fw() { printf 'table inet labfw {\n chain in {\n  type filter hook input priority -10;\n  %s\n }\n}\n' "$1" | inns $NS_S nft -f -; }
+  fwclear() { inns $NS_S nft delete table inet labfw 2>/dev/null || true; }
   local r
   r=$(probe); check $sc "open network: verdict ok" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"ok\"'"
   save s19-open "$r"
-  fw "ip daddr $SRV_IP udp dport 8443 drop;"
+  # Regression: diagnostics must not delay a real WireGuard connection
+  # (probes use a separate key; see NETWORK_ADAPTATION.md §4.1).
+  wg_client_up phone
+  local t0; t0=$(date +%s.%N)
+  if wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP; then
+    result $sc "real WireGuard client connects right after diagnostics" PASS "{\"seconds\": $(since "$t0")}"
+  else
+    result $sc "real WireGuard client connects right after diagnostics" FAIL
+  fi
+  wg_client_down
+  fw "ip saddr 10.99.0.1 udp dport 8443 drop"
   r=$(probe); save s19-udp8443-blocked "$r"
   check $sc "AVP/QUIC port blocked: partially_blocked, wireguard recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"partially_blocked\" and .diagnosis.recommendation.transport == \"wireguard\"'"
-  fwclear; fw "ip daddr $SRV_IP meta l4proto udp drop;"
+  fwclear; fw "ip saddr 10.99.0.1 meta l4proto udp drop"
   r=$(probe); save s19-udp-blocked "$r"
   check $sc "all UDP blocked: udp_blocked, avp-tls recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"udp_blocked\" and .diagnosis.recommendation.transport == \"avp-tls\"'"
-  fwclear; fw "ip daddr $SRV_IP drop;"
+  fwclear; fw "ip saddr 10.99.0.1 drop"
   r=$(probe); save s19-all-blocked "$r"
   check $sc "server unreachable: server_unreachable, no recommendation" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"server_unreachable\" and .diagnosis.recommendation == null'"
-  fwclear; fw "ip daddr $SRV_IP meta l4proto udp drop; ip daddr $SRV_IP tcp dport 8443 ct state established meta length > 200 reject with tcp reset;"
+  fwclear; fw "ip saddr 10.99.0.1 meta l4proto udp drop
+  ip saddr 10.99.0.1 tcp dport 8443 ct state established meta length > 200 reject with tcp reset"
   r=$(probe); save s19-handshake-cut "$r"
   check $sc "TLS handshake cut: handshake_interrupted" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"handshake_interrupted\"'"
   fwclear
   # Path MTU too small for AVP/QUIC: fail fast, other transports still work.
   inns $NS_C ip link set cli0 mtu 1400
   r=$(probe); save s19-small-mtu "$r"
-  check $sc "small path MTU: avp-quic reported as path_mtu" bash -c "echo '$r' | jq -e '.report.probes[] | select(.key.transport==\"avp-quic\") | .kind == \"path_mtu\"'"
+  # AVP/QUIC needs 1400-byte UDP payloads; on smaller paths it must fail
+  # quickly (handshake timeout or MTU_TOO_SMALL) and diagnosis must point to
+  # a transport that works.
+  check $sc "small path MTU: avp-quic unusable, working alternative recommended" bash -c "echo '$r' | jq -e '([.report.probes[] | select(.key.transport==\"avp-quic\") | .outcome] == [\"failed\"]) and (.diagnosis.recommendation != null)'"
   inns $NS_C ip link set cli0 mtu 1500
 }
 

@@ -115,6 +115,13 @@ pub struct AvpConfig {
     pub keepalive_s: u64,
     #[serde(default = "default_idle")]
     pub idle_timeout_s: u64,
+    /// Handshakes allowed per source address (IPv4 /32, IPv6 /64): burst and
+    /// sustained rate. Mobile carriers put many users behind one CGNAT
+    /// address, so these must not be too strict.
+    #[serde(default = "default_hs_burst")]
+    pub handshake_burst: u32,
+    #[serde(default = "default_hs_rate")]
+    pub handshakes_per_minute: u32,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -198,6 +205,12 @@ fn default_keepalive() -> u64 {
 }
 fn default_idle() -> u64 {
     60
+}
+fn default_hs_burst() -> u32 {
+    60
+}
+fn default_hs_rate() -> u32 {
+    300
 }
 fn default_metrics() -> SocketAddr {
     "127.0.0.1:9810".parse().unwrap()

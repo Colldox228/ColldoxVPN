@@ -113,11 +113,19 @@ pub async fn run(
             cs.want_ipv6 = false;
             cs.connect_timeout = Duration::from_secs(10);
             let t0 = Instant::now();
-            let sess = match avp_transport::connect_any(binding, &cs, &id, None).await {
-                Ok(s) => s,
-                Err(e) => {
-                    r.error = Some(e.to_string());
-                    return r;
+            // Like the apps: a freshly issued profile may not be on the node yet.
+            let mut attempt = 0;
+            let sess = loop {
+                match avp_transport::connect_any(binding, &cs, &id, None).await {
+                    Ok(s) => break s,
+                    Err(e) if e.kind() == "AUTH_FAILED" && attempt < 4 => {
+                        attempt += 1;
+                        tokio::time::sleep(Duration::from_millis(1500)).await;
+                    }
+                    Err(e) => {
+                        r.error = Some(e.to_string());
+                        return r;
+                    }
                 }
             };
             r.connected = true;

@@ -425,10 +425,11 @@ async fn run(mut cfg: Config) -> Result<()> {
     } else {
         cfg.network.egress_interface.clone()
     };
-    warnings.extend(nft::ensure_forwarding(cfg.network.ipv6_egress));
-    for w in &warnings {
+    let fwd = nft::ensure_forwarding(cfg.network.ipv6_egress);
+    for w in &fwd {
         warn!("{w}");
     }
+    warnings.extend(fwd);
 
     let registry = Arc::new(Registry::new(cfg.avp.ipv4, cfg.avp.ipv6));
     // Restore the last known state before anything accepts connections.
@@ -475,6 +476,8 @@ async fn run(mut cfg: Config) -> Result<()> {
             dns: cfg.network.dns.clone(),
             egress_ips: cfg.network.public_ips.clone(),
             max_sessions: cfg.avp.max_sessions,
+            handshake_burst: cfg.avp.handshake_burst,
+            handshakes_per_minute: cfg.avp.handshakes_per_minute,
             quic: QuicParams {
                 congestion: cfg.avp.congestion.parse().map_err(anyhow::Error::msg)?,
                 keepalive: Duration::from_secs(cfg.avp.keepalive_s),

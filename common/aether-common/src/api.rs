@@ -27,6 +27,9 @@ pub struct NodeDevice {
     pub wg_preshared_key: Secret32,
     /// Hex SHA-256 of the device's AVP public key.
     pub avp_pin: String,
+    /// Diagnostics-only WireGuard key (peer without allowed IPs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wg_probe_public_key: Option<Key32>,
     /// Revoked devices stay listed so the node can refuse them with a precise
     /// error and close their sessions.
     pub revoked: bool,

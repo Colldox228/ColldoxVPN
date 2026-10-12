@@ -34,7 +34,8 @@ pub async fn resolve(host: &str, port: u16) -> Result<SocketAddr, FailureKind> {
 fn io_kind(e: &std::io::Error) -> FailureKind {
     use std::io::ErrorKind::*;
     match e.kind() {
-        ConnectionRefused => FailureKind::Refused,
+        // EPERM: a local firewall rejected the packet — "blocked", like an ICMP reject.
+        ConnectionRefused | PermissionDenied => FailureKind::Refused,
         NetworkUnreachable | HostUnreachable | AddrNotAvailable => FailureKind::NetworkUnreachable,
         TimedOut => FailureKind::Timeout,
         _ => FailureKind::NetworkUnreachable,
@@ -69,29 +70,36 @@ pub async fn wireguard_handshake(
         rand::random::<u32>() >> 8,
         None,
     );
+    // Up to three initiations: a single lost packet must not read as "blocked".
+    let per_try = timeout / 3;
     let mut buf = vec![0u8; 2048];
-    let init = match tunn.format_handshake_initiation(&mut buf, true) {
-        TunnResult::WriteToNetwork(p) => p.to_vec(),
-        _ => return Err(FailureKind::LocalError),
-    };
-    let start = Instant::now();
-    sock.send(&init).await.map_err(|e| io_kind(&e))?;
     let mut rbuf = vec![0u8; 2048];
-    let n = match tokio::time::timeout(timeout, sock.recv(&mut rbuf)).await {
-        Err(_) => return Err(FailureKind::Timeout),
-        Ok(Err(e)) => return Err(io_kind(&e)),
-        Ok(Ok(n)) => n,
-    };
-    let rtt = start.elapsed();
-    let mut out = vec![0u8; 2048];
-    match tunn.decapsulate(None, &rbuf[..n], &mut out) {
-        TunnResult::WriteToNetwork(_) | TunnResult::Done => Ok(rtt),
-        // A cookie reply means the server is under load (WireGuard DoS mitigation).
-        TunnResult::Err(boringtun::noise::errors::WireGuardError::UnderLoad) => {
-            Err(FailureKind::RateLimited)
-        }
-        _ => Err(FailureKind::ProtocolError),
+    let start = Instant::now();
+    for _ in 0..3 {
+        let init = match tunn.format_handshake_initiation(&mut buf, true) {
+            TunnResult::WriteToNetwork(p) => p.to_vec(),
+            _ => return Err(FailureKind::LocalError),
+        };
+        let sent_at = Instant::now();
+        sock.send(&init).await.map_err(|e| io_kind(&e))?;
+        let n = match tokio::time::timeout(per_try, sock.recv(&mut rbuf)).await {
+            Err(_) => continue,
+            Ok(Err(e)) => return Err(io_kind(&e)),
+            Ok(Ok(n)) => n,
+        };
+        let rtt = sent_at.elapsed();
+        let mut out = vec![0u8; 2048];
+        return match tunn.decapsulate(None, &rbuf[..n], &mut out) {
+            TunnResult::WriteToNetwork(_) | TunnResult::Done => Ok(rtt),
+            // A cookie reply means the server is under load (WireGuard DoS mitigation).
+            TunnResult::Err(boringtun::noise::errors::WireGuardError::UnderLoad) => {
+                Err(FailureKind::RateLimited)
+            }
+            _ => Err(FailureKind::ProtocolError),
+        };
     }
+    let _ = start;
+    Err(FailureKind::Timeout)
 }
 
 pub fn connect_error_kind(e: &ConnectError) -> FailureKind {
@@ -144,18 +152,40 @@ pub fn pins_of(server: &ServerEntry) -> Vec<KeyPin> {
         .unwrap_or_default()
 }
 
-/// Whether the device has a default route (Linux).
-fn network_available() -> bool {
-    std::process::Command::new("ip")
-        .args(["route", "show", "default"])
-        .output()
-        .map(|o| !o.stdout.is_empty())
-        .unwrap_or(true)
-        || std::process::Command::new("ip")
-            .args(["-6", "route", "show", "default"])
+/// Whether this machine has a network path towards the servers: a route to
+/// at least one server address, or (for host names) a default route.
+fn network_available(profile: &Profile) -> bool {
+    let route_ok = |ip: &str| {
+        std::process::Command::new("ip")
+            .args(["route", "get", ip])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(true)
+    };
+    let mut any_literal = false;
+    for s in &profile.servers {
+        if s.host.parse::<std::net::IpAddr>().is_ok() {
+            any_literal = true;
+            if route_ok(&s.host) {
+                return true;
+            }
+        }
+    }
+    if any_literal
+        && profile
+            .servers
+            .iter()
+            .all(|s| s.host.parse::<std::net::IpAddr>().is_ok())
+    {
+        return false;
+    }
+    ["-4", "-6"].iter().any(|fam| {
+        std::process::Command::new("ip")
+            .args([fam, "route", "show", "default"])
             .output()
             .map(|o| !o.stdout.is_empty())
-            .unwrap_or(false)
+            .unwrap_or(true)
+    })
 }
 
 #[derive(Serialize)]
@@ -205,7 +235,7 @@ pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) ->
         }
     }
     let report = ProbeReport {
-        network_available: assume_network || network_available(),
+        network_available: assume_network || network_available(profile),
         dns_failed_servers: dns_failed,
         probes,
     };
@@ -223,12 +253,18 @@ async fn probe_one(
         TransportKind::Wireguard => {
             let wg = server.wg.as_ref().ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, wg.port).await?;
+            // The diagnostics-only key keeps the real peer's replay state and
+            // endpoint untouched (docs/NETWORK_ADAPTATION.md §4.1).
+            let key = profile
+                .wg_probe_key
+                .as_ref()
+                .unwrap_or(&profile.wg_private_key);
             let rtt = wireguard_handshake(
                 addr,
-                &profile.wg_private_key,
+                key,
                 &wg.public_key,
                 &profile.wg_preshared_key,
-                Duration::from_secs(4),
+                Duration::from_secs(6),
             )
             .await?;
             Ok(rtt.as_secs_f64() * 1000.0)

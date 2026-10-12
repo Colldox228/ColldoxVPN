@@ -93,15 +93,26 @@ impl Registry {
         self.inner.read().unwrap().state.clone()
     }
 
-    /// WireGuard peers for all active devices.
+    /// WireGuard peers for all active devices, plus one diagnostics-only peer
+    /// per device (probe key, no allowed IPs: handshakes only, no traffic).
     pub fn wg_peers(&self, v4: Ipv4Net, v6: Option<Ipv6Net>) -> Vec<PeerSpec> {
         let g = self.inner.read().unwrap();
-        g.state
-            .devices
-            .iter()
-            .filter(|d| !d.revoked)
-            .filter_map(|d| peer_for(d, v4, v6))
-            .collect()
+        let mut peers = Vec::new();
+        for d in g.state.devices.iter().filter(|d| !d.revoked) {
+            if let Some(p) = peer_for(d, v4, v6) {
+                peers.push(p);
+            }
+            if let Some(k) = d.wg_probe_public_key {
+                if k != d.wg_public_key {
+                    peers.push(PeerSpec {
+                        public_key: k,
+                        psk: d.wg_preshared_key.clone(),
+                        allowed_ips: vec![],
+                    });
+                }
+            }
+        }
+        peers
     }
 }
 
@@ -154,6 +165,7 @@ mod tests {
             wg_public_key: Key32([idx as u8; 32]),
             wg_preshared_key: Secret32::new([1; 32]),
             avp_pin: format!("{pin:02x}").repeat(32),
+            wg_probe_public_key: Some(Key32([idx as u8 ^ 0xff; 32])),
             revoked,
         }
     }
@@ -197,6 +209,22 @@ mod tests {
                 devices: vec![]
             })
             .is_none());
-        assert!(r.wg_peers("10.66.0.0/16".parse().unwrap(), None).is_empty());
+        assert!(
+            r.wg_peers("10.66.0.0/16".parse().unwrap(), None).is_empty(),
+            "revoked: no peers at all"
+        );
+        let s3 = NodeState {
+            revision: 3,
+            server_id: "x".into(),
+            devices: vec![dev("c", 4, 0xcc, false)],
+        };
+        r.replace(s3).unwrap();
+        let peers = r.wg_peers("10.66.0.0/16".parse().unwrap(), None);
+        assert_eq!(peers.len(), 2, "main peer + probe peer");
+        assert_eq!(peers[0].allowed_ips, vec!["10.66.0.4/32".to_string()]);
+        assert!(
+            peers[1].allowed_ips.is_empty(),
+            "probe peer carries no traffic"
+        );
     }
 }

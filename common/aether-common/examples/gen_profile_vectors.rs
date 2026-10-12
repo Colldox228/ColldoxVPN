@@ -19,6 +19,7 @@ fn main() {
         wg_private_key: Secret32::new([0x11; 32]),
         wg_preshared_key: Secret32::new([0x22; 32]),
         avp_key_seed: Secret32::new([0x33; 32]),
+        wg_probe_key: Some(Secret32::new([0x66; 32])),
         dns: vec![
             "1.1.1.1".parse().unwrap(),
             "2606:4700:4700::1111".parse().unwrap(),
@@ -37,6 +38,7 @@ fn main() {
                     ipv4: Some("10.66.0.5/32".parse().unwrap()),
                     ipv6: Some("fd42:a37b:91c0:1::5/128".parse().unwrap()),
                     mtu: 1420,
+                    gateway: Some("10.66.0.1".parse().unwrap()),
                 }),
                 avp: Some(AvpEndpoint {
                     quic_port: Some(8443),
@@ -57,6 +59,7 @@ fn main() {
                     ipv4: Some("10.66.0.5/32".parse().unwrap()),
                     ipv6: None,
                     mtu: 1280,
+                    gateway: None,
                 }),
                 avp: None,
             },
@@ -69,6 +72,13 @@ fn main() {
     p.validate().unwrap();
     std::fs::write(dir.join("valid.json"), p.to_json_pretty()).unwrap();
     std::fs::write(dir.join("valid.link"), p.to_link()).unwrap();
+    // Forward compatibility: unknown fields must be ignored.
+    let mut future = serde_json::to_value(&p).unwrap();
+    future["future_field"] = serde_json::json!({"x": 1});
+    future["servers"][0]["future_server_field"] = 7.into();
+    let future_text = serde_json::to_string_pretty(&future).unwrap();
+    assert_eq!(Profile::from_json(&future_text).unwrap(), p);
+    std::fs::write(dir.join("valid-with-unknown-fields.json"), future_text).unwrap();
     // Invalid variants: (file, mutation description) — each must be rejected.
     let mut cases = Vec::new();
     let base = serde_json::to_value(&p).unwrap();
@@ -78,7 +88,6 @@ fn main() {
         cases.push(serde_json::json!({ "name": name, "profile": v }));
     };
     add("future version", &|v| v["v"] = 2.into());
-    add("unknown field", &|v| v["evil"] = 1.into());
     add("bad host", &|v| v["servers"][0]["host"] = "bad host".into());
     add("uppercase pin", &|v| {
         v["servers"][0]["avp"]["pins"][0] = "AB".repeat(32).into()

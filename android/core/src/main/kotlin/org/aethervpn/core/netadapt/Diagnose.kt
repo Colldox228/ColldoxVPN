@@ -43,6 +43,12 @@ data class Diagnosis(
     val recommendation: CandidateKey?,
 )
 
+const val EXPERIMENTAL_PENALTY_MS = 15.0
+const val TCP_PENALTY_MS = 15.0
+
+private fun effectiveRtt(k: CandidateKey, rtt: Double) =
+    rtt + (if (k.isExperimental) EXPERIMENTAL_PENALTY_MS else 0.0) + (if (k.isUdp) 0.0 else TCP_PENALTY_MS)
+
 fun diagnose(r: ProbeReport): Diagnosis {
     val working = mutableListOf<Pair<CandidateKey, Double>>()
     val blocked = mutableListOf<Pair<CandidateKey, FailureKind>>()
@@ -52,7 +58,8 @@ fun diagnose(r: ProbeReport): Diagnosis {
         is ProbeOutcome.Failed -> blocked += p.key to o.kind
         ProbeOutcome.NotAllowed -> notAllowed += p.key
     }
-    working.sortWith(compareBy<Pair<CandidateKey, Double>> { it.second }.thenBy { it.first.isExperimental }.thenBy { it.first })
+    // Rank by RTT plus penalties so the stable transport wins unless others are clearly better.
+    working.sortWith(compareBy<Pair<CandidateKey, Double>> { effectiveRtt(it.first, it.second) }.thenBy { it.first.isExperimental }.thenBy { it.first })
     val recommendation = working.firstOrNull()?.first
     fun any(k: FailureKind) = blocked.any { it.second == k }
     fun allBlockedAre(pred: (FailureKind) -> Boolean) = blocked.isNotEmpty() && blocked.all { pred(it.second) }
@@ -69,7 +76,7 @@ fun diagnose(r: ProbeReport): Diagnosis {
             val udpOk = working.any { it.first.isUdp }
             when {
                 blocked.isEmpty() -> Verdict.OK
-                tcpOk && !udpOk && udpFailed.isNotEmpty() && udpFailed.all { it.second == FailureKind.TIMEOUT } -> Verdict.UDP_BLOCKED
+                tcpOk && !udpOk && udpFailed.isNotEmpty() && udpFailed.all { it.second == FailureKind.TIMEOUT || it.second == FailureKind.REFUSED } -> Verdict.UDP_BLOCKED
                 else -> Verdict.PARTIALLY_BLOCKED
             }
         }

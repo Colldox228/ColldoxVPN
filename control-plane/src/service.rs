@@ -25,6 +25,16 @@ pub struct Settings {
     pub allowed_transports: Vec<TransportKind>,
 }
 
+/// Key material generated for a device; private parts leave the control plane
+/// only inside the issued profile.
+struct DeviceKeys {
+    wg_private: Secret32,
+    psk: Secret32,
+    avp_seed: Secret32,
+    avp_pin: String,
+    wg_probe: Secret32,
+}
+
 pub struct Service {
     pub store: Box<dyn Store>,
     pub cfg: Config,
@@ -108,9 +118,7 @@ impl Service {
     fn build_profile(
         &self,
         device: &DeviceRow,
-        wg_private: &Secret32,
-        psk: &Secret32,
-        avp_seed: &Secret32,
+        keys: &DeviceKeys,
         servers: &[ServerRow],
     ) -> Result<Profile> {
         let settings = self.settings()?;
@@ -131,6 +139,10 @@ impl Service {
                         .and_then(|n| v6_host(n, device.addr_index))
                         .map(|a| Ipv6Net::new(a, 128).unwrap()),
                     mtu: info.wg_mtu.unwrap_or(1420),
+                    gateway: info
+                        .wg_ipv4
+                        .and_then(|n| v4_host(n, 1))
+                        .map(std::net::IpAddr::V4),
                 })
                 .filter(|w| w.ipv4.is_some() || w.ipv6.is_some()),
                 _ => None,
@@ -164,9 +176,10 @@ impl Service {
             device_id: device.id.clone(),
             device_name: device.name.clone(),
             issued_at: now() as u64,
-            wg_private_key: wg_private.clone(),
-            wg_preshared_key: psk.clone(),
-            avp_key_seed: avp_seed.clone(),
+            wg_private_key: keys.wg_private.clone(),
+            wg_preshared_key: keys.psk.clone(),
+            avp_key_seed: keys.avp_seed.clone(),
+            wg_probe_key: Some(keys.wg_probe.clone()),
             dns: settings.dns,
             servers: entries,
             policy: Policy {
@@ -178,14 +191,18 @@ impl Service {
         Ok(p)
     }
 
-    fn fresh_keys() -> Result<(Secret32, Secret32, Secret32, String)> {
-        let wg_private = wg_generate_private();
-        let psk = Secret32::random();
+    fn fresh_keys() -> Result<DeviceKeys> {
         let avp_seed = Secret32::random();
-        let pin = avp_transport::Identity::from_seed(avp_seed.expose(), "aether-device")?
+        let avp_pin = avp_transport::Identity::from_seed(avp_seed.expose(), "aether-device")?
             .pin()
             .to_hex();
-        Ok((wg_private, psk, avp_seed, pin))
+        Ok(DeviceKeys {
+            wg_private: wg_generate_private(),
+            psk: Secret32::random(),
+            avp_seed,
+            avp_pin,
+            wg_probe: wg_generate_private(),
+        })
     }
 
     pub fn add_device(&self, name: &str) -> Result<IssuedProfile> {
@@ -196,20 +213,21 @@ impl Service {
         if servers.is_empty() {
             bail!("no server is ready: add a server and start its node so it reports its configuration");
         }
-        let (wg_private, psk, avp_seed, pin) = Self::fresh_keys()?;
+        let keys = Self::fresh_keys()?;
         let id = uuid::Uuid::new_v4().to_string();
         let device = self.store.add_device(
             NewDevice {
                 id: id.clone(),
                 name: name.trim().into(),
-                wg_public_key: wg_public_key(&wg_private),
-                wg_psk: psk.clone(),
-                avp_pin: pin,
+                wg_public_key: wg_public_key(&keys.wg_private),
+                wg_psk: keys.psk.clone(),
+                avp_pin: keys.avp_pin.clone(),
+                wg_probe_public_key: Some(wg_public_key(&keys.wg_probe)),
             },
             self.index_limit(&servers),
             self.cfg.max_devices,
         )?;
-        let profile = match self.build_profile(&device, &wg_private, &psk, &avp_seed, &servers) {
+        let profile = match self.build_profile(&device, &keys, &servers) {
             Ok(p) => p,
             Err(e) => {
                 // Do not leave a device whose keys nobody has.
@@ -237,11 +255,15 @@ impl Service {
             bail!("device '{id}' not found");
         }
         let servers = self.usable_servers()?;
-        let (wg_private, psk, avp_seed, pin) = Self::fresh_keys()?;
-        let device = self
-            .store
-            .rekey_device(id, wg_public_key(&wg_private), psk.clone(), &pin)?;
-        let profile = self.build_profile(&device, &wg_private, &psk, &avp_seed, &servers)?;
+        let keys = Self::fresh_keys()?;
+        let device = self.store.rekey_device(
+            id,
+            wg_public_key(&keys.wg_private),
+            keys.psk.clone(),
+            &keys.avp_pin,
+            Some(wg_public_key(&keys.wg_probe)),
+        )?;
+        let profile = self.build_profile(&device, &keys, &servers)?;
         self.store
             .audit("admin", "device.reissue", Some(id), None)?;
         let link = profile.to_link();
@@ -314,6 +336,7 @@ impl Service {
                         wg_public_key: d.wg_public_key,
                         wg_preshared_key: d.wg_psk?,
                         avp_pin: d.avp_pin,
+                        wg_probe_public_key: d.wg_probe_public_key,
                         revoked: d.revoked_at.is_some(),
                     })
                 })

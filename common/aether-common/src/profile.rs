@@ -3,6 +3,10 @@
 //! A profile is JSON. It is delivered as a file, as an `aether://import/<data>`
 //! link (base64url without padding) or as a QR code of that link. It contains
 //! the device's private keys, so it must be handled as a secret.
+//!
+//! Compatibility: readers ignore unknown fields (new optional fields can be
+//! added without breaking older apps); incompatible changes bump `v`, which
+//! readers check strictly.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -68,7 +72,6 @@ impl std::str::FromStr for TransportKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WgEndpoint {
     pub port: u16,
     pub public_key: Key32,
@@ -79,10 +82,12 @@ pub struct WgEndpoint {
     pub ipv4: Option<Ipv4Net>,
     pub ipv6: Option<Ipv6Net>,
     pub mtu: u16,
+    /// Server address inside the tunnel (latency probes, speed test).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<IpAddr>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct AvpEndpoint {
     pub quic_port: Option<u16>,
     pub tls_port: Option<u16>,
@@ -91,7 +96,6 @@ pub struct AvpEndpoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServerEntry {
     pub id: String,
     pub name: String,
@@ -107,7 +111,6 @@ pub struct ServerEntry {
 
 /// Administrator policy embedded in the profile.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Policy {
     /// Transports this device may use. Empty = all transports present in the profile.
     #[serde(default)]
@@ -118,7 +121,6 @@ pub struct Policy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Profile {
     pub v: u32,
     pub provider: String,
@@ -128,6 +130,11 @@ pub struct Profile {
     pub wg_private_key: Secret32,
     pub wg_preshared_key: Secret32,
     pub avp_key_seed: Secret32,
+    /// Separate WireGuard identity used only by diagnostics: its server-side
+    /// peer has no allowed IPs (handshakes only, no traffic), so probing never
+    /// disturbs the real peer's replay state or endpoint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wg_probe_key: Option<Secret32>,
     pub dns: Vec<IpAddr>,
     pub servers: Vec<ServerEntry>,
     #[serde(default)]
@@ -340,6 +347,7 @@ mod tests {
             wg_private_key: wg_generate_private(),
             wg_preshared_key: Secret32::random(),
             avp_key_seed: Secret32::random(),
+            wg_probe_key: Some(wg_generate_private()),
             dns: vec![
                 "1.1.1.1".parse().unwrap(),
                 "2606:4700:4700::1111".parse().unwrap(),
@@ -357,6 +365,7 @@ mod tests {
                     ipv4: Some("10.66.0.5/16".parse().unwrap()),
                     ipv6: Some("fd42:a37b:91c0:1::5/64".parse().unwrap()),
                     mtu: 1420,
+                    gateway: Some("10.66.0.1".parse().unwrap()),
                 }),
                 avp: Some(AvpEndpoint {
                     quic_port: Some(8443),
@@ -407,11 +416,10 @@ mod tests {
             Profile::parse_any("aether://import/!!!"),
             Err(ProfileError::Base64)
         );
-        let unknown = sample().to_json_pretty().replacen("{", "{\"evil\":1,", 1);
-        assert!(matches!(
-            Profile::from_json(&unknown),
-            Err(ProfileError::Json(_))
-        ));
+        // Forward compatibility: unknown fields are ignored, not rejected.
+        let p = sample();
+        let unknown = p.to_json_pretty().replacen("{", "{\"future_field\":1,", 1);
+        assert_eq!(Profile::from_json(&unknown).unwrap(), p);
     }
 
     #[test]

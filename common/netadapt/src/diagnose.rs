@@ -71,6 +71,19 @@ pub struct Diagnosis {
     pub recommendation: Option<CandidateKey>,
 }
 
+/// Penalty (ms) added to the RTT of experimental transports when ranking.
+pub const EXPERIMENTAL_PENALTY_MS: f64 = 15.0;
+/// Penalty (ms) for TCP-based transports (TCP-over-TCP behaves worse under loss).
+pub const TCP_PENALTY_MS: f64 = 15.0;
+
+fn effective_rtt(k: &CandidateKey, rtt: f64) -> f64 {
+    rtt + if k.is_experimental() {
+        EXPERIMENTAL_PENALTY_MS
+    } else {
+        0.0
+    } + if k.is_udp() { 0.0 } else { TCP_PENALTY_MS }
+}
+
 pub fn diagnose(r: &ProbeReport) -> Diagnosis {
     let mut working: Vec<(CandidateKey, f64)> = Vec::new();
     let mut blocked = Vec::new();
@@ -82,8 +95,11 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
             ProbeOutcome::NotAllowed => not_allowed.push(p.key.clone()),
         }
     }
+    // Rank by RTT plus a penalty for experimental and TCP-based transports,
+    // so the stable transport wins unless the others are clearly better.
     working.sort_by(|a, b| {
-        a.1.total_cmp(&b.1)
+        effective_rtt(&a.0, a.1)
+            .total_cmp(&effective_rtt(&b.0, b.1))
             .then_with(|| a.0.is_experimental().cmp(&b.0.is_experimental()))
             .then_with(|| a.0.cmp(&b.0))
     });
@@ -113,7 +129,10 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
         } else if tcp_ok
             && !udp_ok
             && !udp_failed.is_empty()
-            && udp_failed.iter().all(|(_, f)| *f == FailureKind::Timeout)
+            // Silent drops (timeout) or ICMP rejections (refused) both mean "blocked".
+            && udp_failed
+                .iter()
+                .all(|(_, f)| matches!(f, FailureKind::Timeout | FailureKind::Refused))
         {
             Verdict::UdpBlocked
         } else {

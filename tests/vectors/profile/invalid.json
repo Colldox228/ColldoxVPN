@@ -39,6 +39,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -62,73 +63,8 @@
         ],
         "v": 2,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
-      }
-    },
-    {
-      "name": "unknown field",
-      "profile": {
-        "avp_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
-        "device_id": "4f8e2a8e-0d3c-4bd3-9a51-1f0c3e9c2b10",
-        "device_name": "Телефон Ани",
-        "dns": [
-          "1.1.1.1",
-          "2606:4700:4700::1111"
-        ],
-        "evil": 1,
-        "issued_at": 1760000000,
-        "policy": {
-          "allow_experimental": true,
-          "allowed_transports": [
-            "wireguard",
-            "avp-quic"
-          ]
-        },
-        "provider": "AetherVPN",
-        "servers": [
-          {
-            "avp": {
-              "pins": [
-                "abababababababababababababababababababababababababababababababab"
-              ],
-              "quic_port": 8443,
-              "tls_port": 8443
-            },
-            "country": "DE",
-            "egress_ips": [
-              "203.0.113.10"
-            ],
-            "host": "203.0.113.10",
-            "id": "fra-1",
-            "name": "Frankfurt",
-            "wg": {
-              "alt_ports": [
-                4500
-              ],
-              "ipv4": "10.66.0.5/32",
-              "ipv6": "fd42:a37b:91c0:1::5/128",
-              "mtu": 1420,
-              "port": 51820,
-              "public_key": "REREREREREREREREREREREREREREREREREREREREREQ="
-            }
-          },
-          {
-            "avp": null,
-            "host": "vpn2.example.net",
-            "id": "ams-1",
-            "name": "Amsterdam",
-            "wg": {
-              "ipv4": "10.66.0.5/32",
-              "ipv6": null,
-              "mtu": 1280,
-              "port": 51820,
-              "public_key": "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU="
-            }
-          }
-        ],
-        "v": 1,
-        "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -170,6 +106,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -193,7 +130,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -235,6 +173,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -258,7 +197,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -300,6 +240,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -323,7 +264,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -348,7 +290,8 @@
         "servers": [],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -390,6 +333,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -413,7 +357,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "AAAA"
+        "wg_private_key": "AAAA",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -455,6 +400,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1000,
@@ -478,7 +424,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -520,6 +467,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -537,7 +485,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -579,6 +528,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -602,7 +552,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     },
     {
@@ -647,6 +598,7 @@
               "alt_ports": [
                 4500
               ],
+              "gateway": "10.66.0.1",
               "ipv4": "10.66.0.5/32",
               "ipv6": "fd42:a37b:91c0:1::5/128",
               "mtu": 1420,
@@ -670,7 +622,8 @@
         ],
         "v": 1,
         "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE="
+        "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+        "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
       }
     }
   ]

@@ -44,6 +44,9 @@ class VectorsTest {
         assertEquals(listOf(TransportKind.WIREGUARD, TransportKind.AVP_QUIC), p.transportsFor(p.servers[0], experimentalEnabled = true))
         assertEquals(listOf(TransportKind.WIREGUARD), p.transportsFor(p.servers[0], experimentalEnabled = false))
         assertFalse(p.toString().contains(p.wgPrivateKey), "toString must not leak keys")
+        assertEquals("10.66.0.1", p.servers[0].wg!!.gateway)
+        // Forward compatibility: a profile with unknown fields parses to the same value.
+        assertEquals(p, Profile.parse(File(dir, "profile/valid-with-unknown-fields.json").readText()))
     }
 
     @Test

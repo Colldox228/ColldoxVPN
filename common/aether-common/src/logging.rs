@@ -11,7 +11,12 @@ use tracing_subscriber::{fmt, EnvFilter};
 pub fn init(default_filter: &str, json: bool) {
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
-    let builder = fmt().with_env_filter(filter).with_target(false);
+    // Logs go to stderr so that machine-readable stdout (--json) stays clean;
+    // systemd/journald captures both streams.
+    let builder = fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        .with_writer(std::io::stderr);
     let res = if json {
         builder.json().try_init()
     } else {
