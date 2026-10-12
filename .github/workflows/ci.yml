@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests)
+    runs-on: ubuntu-24.04
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Shared test vectors are up to date
+        run: |
+          cargo run -q --locked -p aether-common --example gen_profile_vectors
+          git diff --exit-code tests/vectors
+
+  supply-chain:
+    name: Dependencies (licenses, advisories)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+  fuzz-smoke:
+    name: Fuzz smoke (60 s per target)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: protocol/fuzz
+      - run: cargo install cargo-fuzz --locked
+      - name: Seed corpus
+        run: cargo run -q --locked -p avp-proto --example gen_corpus
+      - name: Run targets
+        run: |
+          for t in control_message stream_records ip_packet; do
+            cargo +nightly fuzz run --fuzz-dir protocol/fuzz "$t" -- -max_total_time=60
+          done
+
+  lab:
+    name: Network lab (namespaces, end-to-end scenarios)
+    runs-on: ubuntu-24.04
+    needs: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wireguard-tools iperf3 dnsmasq-base nftables jq ethtool dnsutils iproute2
+          go install golang.zx2c4.com/wireguard@latest
+      - run: cargo build --release --workspace --locked
+      - name: Scenarios
+        env:
+          SOAK_MINUTES: "3"
+        run: sudo -E env "PATH=$PATH" WIREGUARD_GO="$HOME/go/bin/wireguard" tests/lab/scenarios.sh
+      - name: Summary
+        if: always()
+        run: python3 tests/lab/summary.py benchmarks/results/latest >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-results
+          path: |
+            benchmarks/results/
+            lab-run/*.log
+          if-no-files-found: ignore
+
+  android-core:
+    name: Android core (shared logic, JVM tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android/core
+        run: ../gradlew test --no-daemon
+
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    needs: android-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients/android-native
+      - name: Experimental AVP native library (JNI)
+        run: |
+          cargo install cargo-ndk --locked
+          scripts/build-android-native.sh
+      - name: Build
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aethervpn-apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/reports/lint-results-debug.html

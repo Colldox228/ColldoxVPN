@@ -266,3 +266,35 @@ async fn stream_server_shutdown() {
         "{end:?}"
     );
 }
+
+/// The platform hook (Android: VpnService.protect) sees every client socket
+/// on both bindings, and a rejecting hook stops the attempt.
+#[tokio::test]
+async fn socket_hook_called_for_both_bindings() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let l = lab(16).await;
+    let id = Identity::generate().unwrap();
+    allow(&l, &id, "phone", 21);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let c2 = calls.clone();
+    let hook = SocketHook(Arc::new(move |fd| {
+        assert!(fd >= 0);
+        c2.fetch_add(1, Ordering::SeqCst);
+        true
+    }));
+    let mut s = settings(&l);
+    s.socket_hook = Some(hook.clone());
+    let tls = connect_any(Binding::Tls, &s, &id, None).await.unwrap();
+    tls.close().await;
+    s.server = l.udp;
+    let quic = connect_any(Binding::Quic, &s, &id, None).await.unwrap();
+    quic.close().await;
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    s.socket_hook = Some(SocketHook(Arc::new(|_| false)));
+    for (b, addr) in [(Binding::Tls, l.tcp), (Binding::Quic, l.udp)] {
+        s.server = addr;
+        let err = connect_any(b, &s, &id, None).await.err().expect("rejected");
+        assert_eq!(err.kind(), "network", "{b:?}: {err}");
+    }
+}

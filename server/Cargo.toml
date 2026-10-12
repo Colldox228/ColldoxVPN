@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 avp-proto.workspace = true
-avp-transport.workspace = true
+avp-transport = { workspace = true, features = ["tun"] }
 aether-common.workspace = true
 tokio.workspace = true
 clap.workspace = true

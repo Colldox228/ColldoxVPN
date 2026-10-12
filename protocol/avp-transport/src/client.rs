@@ -36,6 +36,37 @@ pub struct ClientSettings {
     pub platform: Platform,
     pub quic: QuicParams,
     pub connect_timeout: Duration,
+    /// Called with every socket the client opens, before it is used.
+    pub socket_hook: Option<SocketHook>,
+}
+
+/// Lets the platform adjust a socket before use. Android excludes it from
+/// the VPN (`VpnService.protect`) so tunnel traffic does not loop into the
+/// tunnel. Returning `false` aborts the connection attempt.
+#[derive(Clone)]
+pub struct SocketHook(pub Arc<dyn Fn(i32) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for SocketHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SocketHook")
+    }
+}
+
+impl SocketHook {
+    /// Applies the hook to a socket.
+    #[cfg(unix)]
+    pub fn apply<S: std::os::fd::AsRawFd>(&self, s: &S) -> std::io::Result<()> {
+        if (self.0)(s.as_raw_fd()) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("socket hook rejected the socket"))
+        }
+    }
+
+    #[cfg(not(unix))]
+    pub fn apply<S>(&self, _s: &S) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl ClientSettings {
@@ -51,6 +82,7 @@ impl ClientSettings {
             platform: Platform::LINUX,
             quic: QuicParams::default(),
             connect_timeout: Duration::from_secs(8),
+            socket_hook: None,
         }
     }
 }
@@ -286,6 +318,10 @@ pub async fn connect(
         None => net::bind_udp(net::any_local_for(settings.server))
             .map_err(|e| ConnectError::Network(e.to_string()))?,
     };
+    if let Some(hook) = &settings.socket_hook {
+        hook.apply(&socket)
+            .map_err(|e| ConnectError::Network(e.to_string()))?;
+    }
     let endpoint = Endpoint::new(
         quinn::EndpointConfig::default(),
         None,

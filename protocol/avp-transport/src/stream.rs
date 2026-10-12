@@ -423,7 +423,17 @@ pub async fn connect_stream(
     identity: &Identity,
 ) -> Result<Arc<StreamClientSession>, ConnectError> {
     let deadline = settings.connect_timeout;
-    let tcp = match tokio::time::timeout(deadline, TcpStream::connect(settings.server)).await {
+    let sock = if settings.server.is_ipv4() {
+        tokio::net::TcpSocket::new_v4()
+    } else {
+        tokio::net::TcpSocket::new_v6()
+    }
+    .map_err(|e| ConnectError::Network(e.to_string()))?;
+    if let Some(hook) = &settings.socket_hook {
+        hook.apply(&sock)
+            .map_err(|e| ConnectError::Network(e.to_string()))?;
+    }
+    let tcp = match tokio::time::timeout(deadline, sock.connect(settings.server)).await {
         Err(_) => return Err(ConnectError::Timeout(deadline)),
         Ok(Err(e)) => return Err(io_to_connect_error(&e, false, deadline)),
         Ok(Ok(t)) => t,

@@ -19,7 +19,9 @@ pub mod session;
 pub mod stream;
 pub mod tls;
 
-pub use client::{connect, ClientSession, ClientSettings, ClientStats, ConnectError, SessionEnd};
+pub use client::{
+    connect, ClientSession, ClientSettings, ClientStats, ConnectError, SessionEnd, SocketHook,
+};
 pub use config::{Congestion, QuicParams};
 pub use identity::{cert_pin, ed25519_pin, Identity, KeyPin};
 pub use packet_io::PacketIo;

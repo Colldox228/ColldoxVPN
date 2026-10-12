@@ -9,9 +9,10 @@ members = [
     "server",
     "control-plane",
     "tools/labnet",
+    "clients/android-native",
 ]
-# Built separately with cargo-ndk / cargo-fuzz (different targets/toolchains).
-exclude = ["protocol/fuzz", "clients/android-native"]
+# Built separately with cargo-fuzz (nightly toolchain).
+exclude = ["protocol/fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -23,7 +24,7 @@ publish = false
 
 [workspace.dependencies]
 avp-proto = { path = "protocol/avp-proto" }
-avp-transport = { path = "protocol/avp-transport" }
+avp-transport = { path = "protocol/avp-transport", default-features = false }
 aether-common = { path = "common/aether-common" }
 aether-netadapt = { path = "common/netadapt" }
 
@@ -65,6 +66,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 qrcode = { version = "0.14", default-features = false }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 boringtun = { version = "0.7", default-features = false }
+jni = { version = "0.21", default-features = false }
 proptest = "1.7"
 time = { version = "0.3", features = ["formatting", "macros"] }
 

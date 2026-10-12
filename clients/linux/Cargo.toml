@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 avp-proto.workspace = true
-avp-transport.workspace = true
+avp-transport = { workspace = true, features = ["tun"] }
 aether-common.workspace = true
 aether-netadapt.workspace = true
 tokio.workspace = true

@@ -1,0 +1,44 @@
+# cargo-deny: dependency policy (run: cargo deny check). Used in CI.
+
+[graph]
+all-features = false
+
+[advisories]
+# RustSec advisory database. Any known vulnerability fails the build;
+# unmaintained crates are reported for the whole graph.
+version = 2
+yanked = "deny"
+ignore = [
+    # paste: proc-macro (compile time only), unmaintained but no known
+    # vulnerability; pulled in by tun-rs -> netlink-packet-core. Revisit when
+    # tun-rs drops it.
+    { id = "RUSTSEC-2024-0436", reason = "transitive compile-time macro; no vulnerability" },
+]
+
+[licenses]
+version = 2
+# Permissive licenses compatible with distributing the app and server.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "BSL-1.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# OpenSSL is not used: TLS is rustls with the ring provider.
+deny = [{ crate = "openssl-sys" }, { crate = "openssl" }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
