@@ -18,6 +18,7 @@ DUR=${DUR:-10}
 [ "${QUICK:-0}" = 1 ] && DUR=4
 LOSSES=${LOSSES:-"0 1 3 5"}
 TRANSPORTS=${TRANSPORTS:-"wireguard avp-quic:cubic avp-quic:bbr avp-tls"}
+SECTIONS=${SECTIONS:-"clean wan mtu"}
 
 cpu_of() { local t=0; for p in "$@"; do t=$(awk -v a="$t" -v b="$(cpu_seconds "$p")" 'BEGIN{print a+b}'); done; echo "$t"; }
 
@@ -107,31 +108,41 @@ main() {
     echo "  \"run_id\": \"$RUN_ID\", \"date\": \"$(date -Is)\", \"kernel\": \"$(uname -r)\","
     echo "  \"cpu\": \"$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)\", \"cpus\": $(nproc),"
     echo "  \"git\": \"$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)\","
+    echo "  \"inner_tcp_cc\": \"$(inns $NS_C cat /proc/sys/net/ipv4/tcp_congestion_control)\","
     echo "  \"wireguard_go\": \"$($WGGO --version 2>&1 | head -1)\", \"duration_s\": $DUR"
     echo "}"
   } >"$RESULTS/environment.json"
 
   # 1. Clean path: CPU-bound maximum throughput.
-  measure clean 0 0 0
+  if [[ " $SECTIONS " == *" clean "* ]]; then measure clean 0 0 0; fi
   # 2. WAN-like path: 40 ms RTT, 100 Mbit/s bottleneck, increasing random loss.
-  stop labnet; bridge_start 0 20 100 --queue-kb 512
-  for l in $LOSSES; do measure "wan-loss-$l" "$l" 20 100; done
-  # 3. MTU impact on AVP (smaller tunnel MTU = more packets per byte).
-  stop labnet; bridge_start 0 0 0
-  TRANSPORTS="avp-quic:cubic" measure_mtu
+  if [[ " $SECTIONS " == *" wan "* ]]; then
+    stop labnet; bridge_start 0 20 100 --queue-kb 512
+    for l in $LOSSES; do measure "wan-loss-$l" "$l" 20 100; done
+  fi
+  # 3. MTU impact (smaller tunnel MTU = more packets per byte), clean path.
+  if [[ " $SECTIONS " == *" mtu "* ]]; then
+    stop labnet; bridge_start 0 0 0
+    measure_mtu
+  fi
   lab_down
   python3 "$ROOT/benchmarks/report.py" "$RESULTS"
   log "report: $RESULTS/REPORT.md"
 }
 
 measure_mtu() {
+  # Default congestion control (BBR) on both sides, set explicitly.
+  if [ "$CURRENT_CC" != bbr ]; then
+    sed -i "s/^congestion = .*/congestion = \"bbr\"/" "$LAB/etc/node.toml"
+    stop node; node_start; CURRENT_CC=bbr
+  fi
   for mtu in 1280 1361; do
-    log "bench: mtu=$mtu"
-    avp_client_up bench avp-quic --mtu "$mtu" || continue
+    log "bench: avp-quic mtu=$mtu"
+    avp_client_up bench avp-quic --mtu "$mtu" --congestion bbr || continue
     local up down
     up=$(iperf_run avp-quic up); down=$(iperf_run avp-quic down)
     jq -cn --argjson m "$mtu" --argjson up "$up" --argjson down "$down" \
-      '{condition: "mtu", transport: "avp-quic:cubic", tunnel_mtu: $m, upload: $up, download: $down}' >>"$OUT"
+      '{condition: "mtu", transport: "avp-quic:bbr", tunnel_mtu: $m, upload: $up, download: $down}' >>"$OUT"
     avp_client_down
   done
   for mtu in 1280 1420; do
