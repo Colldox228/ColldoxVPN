@@ -3,6 +3,7 @@
 # Usage: sudo tests/lab/scenarios.sh [scenario ...]   (default: all)
 # Results: benchmarks/results/<run>/checks.jsonl (+ scenario JSON files)
 
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 PINGSTATS="python3 $ROOT/tests/lab/pingstats.py"
 
@@ -314,6 +315,48 @@ s15_soak() {
     "$( [ "$(echo "$r" | jq '.loss_pct < 1 and .reconnects == 0')" = true ] && echo PASS || echo FAIL)" "$r"
 }
 
+# --- S20: node without root (least privilege, as in deploy/systemd) -------------------------
+s20_least_privilege() {
+  local sc=s20-least-privilege u=aethervpn-lab
+  id -u $u >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin $u
+  stop node; stop wgs
+  inns $NS_S ip link del wgs0 2>/dev/null || true
+  inns $NS_S ip link del avp0 2>/dev/null || true
+  inns $NS_S nft delete table inet aethervpn 2>/dev/null || true
+  # Only what aether-node.service grants: its own secrets and state, and
+  # CAP_NET_ADMIN + CAP_NET_BIND_SERVICE. (wireguard-go stands in for the
+  # kernel module here; its control socket directory must be writable.)
+  mkdir -p /run/wireguard
+  chown -R $u: "$LAB/etc/keys" "$LAB/etc/node.token" "$LAB/state" /run/wireguard
+  chmod 711 "$LAB/etc"; chmod 644 "$LAB/etc/node.toml"
+  # Ubuntu ships /dev/net/tun as 0666; some hosts use 0600. install.sh then
+  # grants the service group access — do the same here (restored below).
+  local tun_mode tun_group; tun_mode=$(stat -c %a /dev/net/tun); tun_group=$(stat -c %G /dev/net/tun)
+  [ "${tun_mode: -1}" = 6 ] || { chgrp $u /dev/net/tun; chmod 660 /dev/net/tun; }
+  local caps=-all,+net_admin,+net_bind_service saved_wggo=$WGGO
+  install -m 755 "$WGGO" "$LAB/wireguard-go"; WGGO="$LAB/wireguard-go"
+  NODE_WRAP=(setpriv "--reuid=$u" "--regid=$u" --clear-groups "--inh-caps=$caps" "--ambient-caps=$caps" "--bounding-set=$caps" --no-new-privs)
+  node_start
+  local pid; pid=$(pgrep -u $u -f 'aether-node --config' | head -1)
+  check $sc "node runs as an unprivileged user" test -n "$pid"
+  check $sc "node has only CAP_NET_ADMIN and CAP_NET_BIND_SERVICE" grep -q '^CapEff:[[:space:]]*0000000000001400$' "/proc/$pid/status"
+  check $sc "node reports to the control plane" wait_for 15 node_reported
+  check $sc "firewall table created without root" inns $NS_S nft list table inet aethervpn
+  check $sc "peers applied without root" wait_for 10 wg_has_peers
+  wg_client_up phone
+  check $sc "wireguard works with an unprivileged node" wait_for 15 inns $NS_C ping -c1 -W1 $NET_IP
+  wg_client_down
+  if avp_client_up phone avp-quic; then result $sc "avp works with an unprivileged node" PASS; else result $sc "avp works with an unprivileged node" FAIL; fi
+  avp_client_down
+  stop node; stop wgs
+  NODE_WRAP=(); WGGO=$saved_wggo
+  inns $NS_S ip link del wgs0 2>/dev/null || true
+  chown -R root: "$LAB/etc/keys" "$LAB/etc/node.token" "$LAB/state" /run/wireguard
+  chmod 700 "$LAB/etc"
+  chgrp "$tun_group" /dev/net/tun; chmod "$tun_mode" /dev/net/tun
+  node_start
+}
+
 # --- S18: control plane failure ----------------------------------------------------------------
 s18_control_plane_down() {
   local sc=s18-control-plane-failure
@@ -377,7 +420,7 @@ s19_restricted_networks() {
 
 ALL=(s01_s02_s03_first_connection s04_dns_ip s05_routes_after_disconnect s06_network_switch s07_temporary_outage
      s08_service_restart s09_server_reboot s10_revoke s11_invalid s12_replay s14_load s18_control_plane_down
-     s19_restricted_networks s15_soak)
+     s19_restricted_networks s20_least_privilege s15_soak)
 
 main() {
   need_root; check_tools

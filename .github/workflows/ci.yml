@@ -55,7 +55,7 @@ jobs:
           workspaces: protocol/fuzz
       - run: cargo install cargo-fuzz --locked
       - name: Seed corpus
-        run: cargo run -q --locked -p avp-proto --example gen_corpus
+        run: cargo run -q --locked -p avp-proto --example gen_corpus -- protocol/fuzz/corpus
       - name: Run targets
         run: |
           for t in control_message stream_records ip_packet; do
@@ -94,6 +94,43 @@ jobs:
           path: |
             benchmarks/results/
             lab-run/*.log
+          if-no-files-found: ignore
+
+  deploy:
+    name: Deployment scripts (shellcheck, install/update/rollback/backup on systemd)
+    runs-on: ubuntu-24.04
+    needs: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: shellcheck
+        run: shellcheck -x -S warning deploy/*.sh scripts/*.sh tests/deploy/run.sh tests/lab/*.sh
+      - name: systemd units
+        run: |
+          sudo mkdir -p /opt/aethervpn/current/bin /opt/aethervpn/current/deploy
+          for b in aether-node aether-control; do sudo ln -sf /bin/true /opt/aethervpn/current/bin/$b; done
+          for s in backup.sh healthcheck.sh; do sudo ln -sf /bin/true /opt/aethervpn/current/deploy/$s; done
+          getent passwd aethervpn || sudo useradd --system aethervpn
+          systemd-analyze verify deploy/systemd/*.service deploy/systemd/*.timer
+      - name: Static release
+        run: |
+          sudo apt-get install -y --no-install-recommends musl-tools
+          scripts/release.sh
+          cargo build --release --locked -p aether-client
+      - name: End-to-end deployment test
+        run: sudo -E env "PATH=$PATH" tests/deploy/run.sh "$(ls dist/*.tar.gz | head -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deploy-results
+          path: |
+            benchmarks/results/latest/deploy-checks.jsonl
+            benchmarks/results/latest/deploy-logs/
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: ignore
 
   android-core:

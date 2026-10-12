@@ -416,6 +416,12 @@ async fn run(mut cfg: Config) -> Result<()> {
         cfg.avp.ipv6 = None;
         cfg.network.ipv6_egress = false;
     }
+    if !aether_common::ipv6_supported() {
+        // `[::]:port` (dual stack) cannot be bound without IPv6: listen on
+        // all IPv4 addresses instead of failing to start.
+        cfg.avp.listen = config::ipv4_fallback(cfg.avp.listen)?;
+        cfg.avp.tcp_listen = cfg.avp.tcp_listen.map(config::ipv4_fallback).transpose()?;
+    }
     let keys = keys::load(&cfg.key_dir, false)
         .context("loading node keys (run `aether-node init-keys` first)")?;
     let identity = Identity::from_seed(keys.avp_seed.expose(), "aethervpn-node")?;

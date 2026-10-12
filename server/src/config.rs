@@ -155,6 +155,19 @@ pub struct ServicesConfig {
 fn yes() -> bool {
     true
 }
+/// Without kernel IPv6, the unspecified address `[::]` falls back to
+/// `0.0.0.0` (same port); a specific IPv6 address is an error.
+pub fn ipv4_fallback(addr: SocketAddr) -> Result<SocketAddr> {
+    match addr.ip() {
+        IpAddr::V6(v6) if v6.is_unspecified() => Ok(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            addr.port(),
+        )),
+        IpAddr::V6(_) => bail!("listen address {addr} is IPv6, but the kernel has IPv6 disabled"),
+        IpAddr::V4(_) => Ok(addr),
+    }
+}
+
 fn default_product() -> String {
     aether_common::DEFAULT_PRODUCT_NAME.into()
 }
@@ -352,6 +365,18 @@ token_file = "/etc/aethervpn/node.token"
 [network]
 dns = ["1.1.1.1"]
 "#;
+
+    #[test]
+    fn ipv4_fallback_without_kernel_ipv6() {
+        let any6: SocketAddr = "[::]:8443".parse().unwrap();
+        assert_eq!(
+            super::ipv4_fallback(any6).unwrap(),
+            "0.0.0.0:8443".parse().unwrap()
+        );
+        let v4: SocketAddr = "192.0.2.1:443".parse().unwrap();
+        assert_eq!(super::ipv4_fallback(v4).unwrap(), v4);
+        assert!(super::ipv4_fallback("[2001:db8::1]:8443".parse().unwrap()).is_err());
+    }
 
     #[test]
     fn minimal_config_gets_defaults() {

@@ -1,0 +1,27 @@
+{"ts":1791780265.499262,"check":"dry-run prints a plan","status":"PASS","detail":""}
+{"ts":1791780265.57176,"check":"dry-run changes nothing","status":"PASS","detail":""}
+{"ts":1791780279.497916,"check":"install completes","status":"PASS","detail":""}
+{"ts":1791780279.568684,"check":"control plane service active","status":"PASS","detail":""}
+{"ts":1791780279.648857,"check":"node service active","status":"PASS","detail":""}
+{"ts":1791780279.730686,"check":"node runs as unprivileged user","status":"PASS","detail":""}
+{"ts":1791780279.829729,"check":"admin API bound to loopback only","status":"PASS","detail":""}
+{"ts":1791780279.899716,"check":"secrets are mode 0600","status":"PASS","detail":""}
+{"ts":1791780279.982793,"check":"nftables table installed","status":"PASS","detail":""}
+{"ts":1791780280.062942,"check":"first backup created","status":"PASS","detail":""}
+{"ts":1791780280.159362,"check":"node unit hardening (systemd exposure 2.4)","status":"PASS","detail":""}
+{"ts":1791780288.655968,"check":"avp-quic handshake with installed node","status":"PASS","detail":""}
+{"ts":1791780288.670149,"check":"avp-tls handshake with installed node","status":"PASS","detail":""}
+{"ts":1791780288.755821,"check":"tunnel data path through NAT (ping)","status":"PASS","detail":""}
+{"ts":1791780291.16352,"check":"session listed by aetherctl","status":"PASS","detail":""}
+{"ts":1791780291.294858,"check":"client restored routes","status":"PASS","detail":""}
+{"ts":1791780293.03623,"check":"re-install completes","status":"PASS","detail":""}
+{"ts":1791780293.110202,"check":"re-install keeps configuration, tokens and keys","status":"PASS","detail":""}
+{"ts":1791780293.624532,"check":"device revoked before restore","status":"PASS","detail":""}
+{"ts":1791780295.189893,"check":"restore brings the device back","status":"PASS","detail":""}
+{"ts":1791780295.259304,"check":"services healthy after restore","status":"PASS","detail":""}
+{"ts":1791780300.790763,"check":"update switches version","status":"PASS","detail":""}
+{"ts":1791780334.184264,"check":"failed update rolls back automatically","status":"PASS","detail":""}
+{"ts":1791780335.660207,"check":"manual rollback returns to the installed release","status":"PASS","detail":""}
+{"ts":1791780336.149418,"check":"uninstall removes services and firewall table","status":"PASS","detail":""}
+{"ts":1791780336.212781,"check":"uninstall keeps keys and database","status":"PASS","detail":""}
+{"ts":1791780336.523746,"check":"purge removes everything","status":"PASS","detail":""}

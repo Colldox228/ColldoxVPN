@@ -1,0 +1,6 @@
+[Unit]
+Description=AetherVPN health check (writes problems to the journal)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/aethervpn/current/deploy/healthcheck.sh --quiet

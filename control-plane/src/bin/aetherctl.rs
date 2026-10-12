@@ -206,6 +206,10 @@ fn ago(ts: Option<i64>) -> String {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Behave like other CLI tools when output is piped into `head` etc.:
+    // exit quietly instead of panicking on a closed pipe.
+    // SAFETY: called before any other thread writes to stdout.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     let cli = Cli::parse();
     let token = std::fs::read_to_string(&cli.token_file)
         .with_context(|| {

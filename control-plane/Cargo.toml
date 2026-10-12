@@ -16,6 +16,7 @@ name = "aetherctl"
 path = "src/bin/aetherctl.rs"
 
 [dependencies]
+libc.workspace = true
 aether-common.workspace = true
 avp-transport.workspace = true
 avp-proto.workspace = true

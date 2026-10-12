@@ -1,0 +1,7 @@
+{"ts":1791779160.981169,"scenario":"s20-least-privilege","check":"node runs as an unprivileged user","status":"PASS","details":{}}
+{"ts":1791779160.991678,"scenario":"s20-least-privilege","check":"node has only CAP_NET_ADMIN and CAP_NET_BIND_SERVICE","status":"PASS","details":{}}
+{"ts":1791779161.008185,"scenario":"s20-least-privilege","check":"node reports to the control plane","status":"PASS","details":{}}
+{"ts":1791779161.020282,"scenario":"s20-least-privilege","check":"firewall table created without root","status":"PASS","details":{}}
+{"ts":1791779161.035015,"scenario":"s20-least-privilege","check":"peers applied without root","status":"PASS","details":{}}
+{"ts":1791779161.109528,"scenario":"s20-least-privilege","check":"wireguard works with an unprivileged node","status":"PASS","details":{}}
+{"ts":1791779161.368391,"scenario":"s20-least-privilege","check":"avp works with an unprivileged node","status":"PASS","details":{}}

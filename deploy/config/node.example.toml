@@ -1,0 +1,76 @@
+# AetherVPN node (VPN server engine) — /etc/aethervpn/node.toml
+# install.sh fills in @SERVER_ID@, @PUBLIC_IP@, @EGRESS@ and @IPV6_EGRESS@
+# once; later runs keep your edits. Check with: aether-node check-config
+
+product_name = "AetherVPN"
+server_id = "@SERVER_ID@"
+state_dir = "/var/lib/aethervpn"
+# Server private keys (created by `aether-node init-keys`, mode 0600).
+key_dir = "/etc/aethervpn/keys"
+
+[control]
+url = "http://127.0.0.1:7801"
+token_file = "/etc/aethervpn/node.token"
+poll_interval_s = 5
+
+[network]
+# Interface towards the internet; empty = detect from the default route.
+egress_interface = "@EGRESS@"
+# Public address(es) of this server, shown to users as their new IP.
+public_ips = [@PUBLIC_IP@]
+# Resolvers the server itself uses for clients' DNS (pushed to clients).
+dns = ["1.1.1.1", "9.9.9.9"]
+# true only if this server has working public IPv6. If false, clients get
+# no IPv6 route through the tunnel, and their IPv6 is rejected (no leak).
+ipv6_egress = @IPV6_EGRESS@
+# Clients cannot reach each other.
+isolate_clients = true
+
+[wireguard]
+enabled = true
+interface = "wg0"
+# "create": kernel WireGuard module (normal VPS). "existing": interface
+# created by someone else (e.g. wireguard-go), only configured here.
+mode = "create"
+listen_port = 51820
+# Extra UDP ports forwarded to listen_port (only ports you choose to offer;
+# each must also be open in the provider's firewall).
+alt_ports = []
+ipv4 = "10.66.0.0/16"
+ipv6 = "fd42:a37b:91c0:1::/64"
+mtu = 1420
+
+[avp]
+# Experimental protocol. Clients use it only if their profile allows it.
+enabled = true
+listen = "[::]:8443"
+# TLS/TCP fallback for networks without UDP. Remove the line to disable.
+tcp_listen = "[::]:8443"
+interface = "avp0"
+ipv4 = "10.67.0.0/16"
+ipv6 = "fd42:a37b:91c0:2::/64"
+max_mtu = 1380
+max_sessions = 1000
+congestion = "cubic"
+keepalive_s = 15
+idle_timeout_s = 60
+# Handshake rate limit per source address (CGNAT puts many users behind one
+# address; keep these generous).
+handshake_burst = 60
+handshakes_per_minute = 300
+
+[firewall]
+# Manage the dedicated nftables table `inet aethervpn` (VPN ports, forwarding,
+# NAT, MSS clamping). Other tables (ufw, firewalld, docker) are never touched.
+manage = true
+
+[metrics]
+# Prometheus metrics and /health. Loopback only.
+listen = "127.0.0.1:9810"
+
+[services]
+# In-tunnel latency probe (UDP) and speed test (TCP) on the tunnel gateway
+# address — reachable only through the tunnel. 0 = off.
+echo_port = 7
+speedtest_port = 7001
+speedtest_max_bytes = 104857600

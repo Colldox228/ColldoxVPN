@@ -41,3 +41,5 @@ android/core/build/
 android/core/.gradle/
 android/.kotlin/
 android/core/.kotlin/
+/dist/
+benchmarks/results/latest/

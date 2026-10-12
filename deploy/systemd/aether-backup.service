@@ -1,0 +1,9 @@
+[Unit]
+Description=AetherVPN encrypted backup (database, keys, configuration)
+After=aether-control.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/aethervpn/current/deploy/backup.sh --quiet
+Nice=10
+IOSchedulingClass=idle

@@ -82,6 +82,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ipnet",
+ "libc",
  "qrcode",
  "ring",
  "rusqlite",

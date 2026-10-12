@@ -164,7 +164,16 @@ fn full_session_over_both_bindings() {
         let mut buf = [0u8; 2048];
         let n = ours.recv(&mut buf).unwrap();
         assert_eq!(&buf[..n], &down[..]);
-        let st = t.status();
+        // Counters are updated right after the packet is handed over, so
+        // allow a moment before reading them.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let st = loop {
+            let st = t.status();
+            if (st.rx > 0 && st.tx > 0) || Instant::now() > deadline {
+                break st;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
         assert!(st.rx > 0 && st.tx > 0, "{st:?}");
         assert_eq!(t.rebind(), binding == "quic", "only QUIC migrates");
 

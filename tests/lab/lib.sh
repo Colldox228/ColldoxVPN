@@ -20,6 +20,8 @@ NS_C=avl-cli NS_R=avl-rtr NS_S=avl-srv NS_N=avl-net
 SRV_IP=10.99.0.2
 NET_IP=10.98.0.1
 NET_IP6=fd98::1
+# Optional command prefix for the server processes (least-privilege scenario).
+NODE_WRAP=()
 
 # IPv6 is optional: some kernels boot with ipv6.disable=1.
 if [ -d /proc/sys/net/ipv6 ]; then HAVE_V6=1; else HAVE_V6=0; fi
@@ -184,10 +186,10 @@ control_start() {
 
 node_start() {
   if ! inns $NS_S ip link show wgs0 >/dev/null 2>&1; then
-    bg wgs $NS_S env WG_PROCESS_FOREGROUND=1 "$WGGO" -f wgs0
+    bg wgs $NS_S "${NODE_WRAP[@]}" env WG_PROCESS_FOREGROUND=1 "$WGGO" -f wgs0
     wait_for 5 inns $NS_S ip link show wgs0 || die "wireguard-go (server) did not start"
   fi
-  bg node $NS_S "$BIN/aether-node" --config "$LAB/etc/node.toml" run
+  bg node $NS_S "${NODE_WRAP[@]}" "$BIN/aether-node" --config "$LAB/etc/node.toml" run
   wait_for 15 inns $NS_S bash -c "exec 3<>/dev/tcp/127.0.0.1/9810" || { cat "$LAB/node.log" >&2; die "node did not start"; }
 }
 
