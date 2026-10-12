@@ -1,0 +1,59 @@
+{"ts":1791777230.926502,"scenario":"s02-first-connection","check":"node reported configuration to control plane","status":"PASS","details":{}}
+{"ts":1791777236.246966,"scenario":"s02-first-connection","check":"wireguard: handshake + ping to internet host","status":"PASS","details":{}}
+{"ts":1791777239.300412,"scenario":"s03-data-transfer","check":"wireguard iperf3 3s","status":"PASS","details":{"mbit":1099.7721706149805}}
+{"ts":1791777239.318069,"scenario":"s02-first-connection","check":"control plane lists the WireGuard session","status":"PASS","details":{}}
+{"ts":1791777239.567643,"scenario":"s02-first-connection","check":"avp-quic: tunnel up + ping","status":"PASS","details":{}}
+{"ts":1791777242.612725,"scenario":"s03-data-transfer","check":"avp-quic iperf3 3s","status":"PASS","details":{"mbit":965.7437256327802}}
+{"ts":1791777242.864935,"scenario":"s02-first-connection","check":"avp-tls: tunnel up + ping","status":"PASS","details":{}}
+{"ts":1791777245.897655,"scenario":"s03-data-transfer","check":"avp-tls iperf3 3s","status":"PASS","details":{"mbit":894.7307904316673}}
+{"ts":1791777246.69369,"scenario":"s04-dns-ipv4-ipv6","check":"DNS query answered through the tunnel","status":"PASS","details":{}}
+{"ts":1791777246.704105,"scenario":"s04-dns-ipv4-ipv6","check":"server pushed the configured DNS resolver","status":"PASS","details":{}}
+{"ts":1791777246.713957,"scenario":"s04-dns-ipv4-ipv6","check":"DNS query left via the VPN server (NAT source)","status":"PASS","details":{}}
+{"ts":1791777246.872033,"scenario":"s04-dns-ipv4-ipv6","check":"without tunnel there is no route to the resolver (no DNS leak path)","status":"PASS","details":{}}
+{"ts":1791777246.883838,"scenario":"s04-dns-ipv4-ipv6","check":"IPv6 tests","status":"SKIP","details":{"reason":"kernel booted with IPv6 disabled; run in CI"}}
+{"ts":1791777247.024398,"scenario":"s05-routing-on-disconnect","check":"route via tunnel while connected","status":"PASS","details":{}}
+{"ts":1791777247.764329,"scenario":"s05-routing-on-disconnect","check":"tunnel route removed after disconnect","status":"PASS","details":{}}
+{"ts":1791777247.900257,"scenario":"s05-routing-on-disconnect","check":"full tunnel installs 0/1 + 128/1 and a host route to the server","status":"PASS","details":{}}
+{"ts":1791777247.914219,"scenario":"s05-routing-on-disconnect","check":"full tunnel: internet host reachable","status":"PASS","details":{}}
+{"ts":1791777248.552102,"scenario":"s05-routing-on-disconnect","check":"routing table restored exactly","status":"PASS","details":{}}
+{"ts":1791777272.405201,"scenario":"s06-network-switch","check":"avp-quic recovers after address change","status":"PASS","details":{"sent":116,"received":20,"loss_pct":82.76,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.89,"rtt_p95_ms":1.1,"first_ok_after_ms":0.0}}
+{"ts":1791777287.086614,"scenario":"s06-network-switch","check":"avp-tls recovers after address change","status":"PASS","details":{"sent":116,"received":20,"loss_pct":82.76,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.775,"rtt_p95_ms":0.956,"first_ok_after_ms":0.0}}
+{"ts":1791777287.105039,"scenario":"s06-network-switch","check":"wireguard recovers after address change","status":"PASS","details":{"sent":97,"received":20,"loss_pct":79.38,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.934,"rtt_p95_ms":1.64,"first_ok_after_ms":0.0}}
+{"ts":1791777335.791359,"scenario":"s07-temporary-outage","check":"wireguard recovers after 8s outage","status":"PASS","details":{"sent":99,"received":55,"loss_pct":44.44,"dup":0,"max_gap_ms":9000.0,"rtt_p50_ms":0.767,"rtt_p95_ms":2.41,"first_ok_after_ms":0.0}}
+{"ts":1791777335.804306,"scenario":"s07-temporary-outage","check":"avp-quic recovers after 8s outage (reconnects: 0)","status":"PASS","details":{"sent":138,"received":94,"loss_pct":31.88,"dup":0,"max_gap_ms":9000.0,"rtt_p50_ms":0.854,"rtt_p95_ms":1.21,"first_ok_after_ms":0.0}}
+{"ts":1791777518.399351,"scenario":"s07-temporary-outage","check":"wireguard recovers after 75s outage","status":"PASS","details":{"sent":427,"received":65,"loss_pct":84.78,"dup":0,"max_gap_ms":72600.0,"rtt_p50_ms":0.945,"rtt_p95_ms":2301.0,"first_ok_after_ms":0.0}}
+{"ts":1791777518.411989,"scenario":"s07-temporary-outage","check":"avp-quic recovers after 75s outage (reconnects: 1)","status":"PASS","details":{"sent":466,"received":172,"loss_pct":63.09,"dup":0,"max_gap_ms":59000.0,"rtt_p50_ms":1.21,"rtt_p95_ms":15072.0,"first_ok_after_ms":0.0}}
+{"ts":1791777528.63248,"scenario":"s08-service-restart","check":"wireguard traffic continues while the node restarts","status":"PASS","details":{"sent":98,"received":98,"loss_pct":0.0,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.893,"rtt_p95_ms":1.13,"first_ok_after_ms":0.0}}
+{"ts":1791777548.902457,"scenario":"s08-service-restart","check":"avp-quic reconnects after node restart (gap 100.0 ms)","status":"PASS","details":{"sent":194,"received":194,"loss_pct":0.0,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.886,"rtt_p95_ms":2406.0,"first_ok_after_ms":0.0}}
+{"ts":1791777551.023342,"scenario":"s09-server-reboot","check":"device registry survived (database)","status":"PASS","details":{}}
+{"ts":1791777551.039694,"scenario":"s09-server-reboot","check":"node restored peers (cached/synced state)","status":"PASS","details":{}}
+{"ts":1791777551.052828,"scenario":"s09-server-reboot","check":"firewall table recreated","status":"PASS","details":{}}
+{"ts":1791777551.22893,"scenario":"s09-server-reboot","check":"wireguard client reconnects after reboot","status":"PASS","details":{}}
+{"ts":1791777551.473227,"scenario":"s09-server-reboot","check":"avp client reconnects after reboot","status":"PASS","details":{}}
+{"ts":1791777558.389918,"scenario":"s10-revoke","check":"wireguard access removed","status":"PASS","details":{"seconds":1.57}}
+{"ts":1791777562.386439,"scenario":"s10-revoke","check":"avp session closed and client stopped (exit code 2, expected 2)","status":"PASS","details":{"seconds":0.75}}
+{"ts":1791777562.396889,"scenario":"s10-revoke","check":"client log names the revocation","status":"PASS","details":{}}
+{"ts":1791777562.426301,"scenario":"s10-revoke","check":"reconnect attempt is refused","status":"PASS","details":{}}
+{"ts":1791777562.458197,"scenario":"s11-invalid-keys-messages","check":"wrong server key detected (pin mismatch)","status":"PASS","details":{}}
+{"ts":1791777562.483187,"scenario":"s11-invalid-keys-messages","check":"unknown device refused (exit 2, expected 2)","status":"PASS","details":{}}
+{"ts":1791777562.49352,"scenario":"s11-invalid-keys-messages","check":"refusal reason is AUTH_FAILED","status":"PASS","details":{}}
+{"ts":1791777562.569998,"scenario":"s11-invalid-keys-messages","check":"node survives 4000 garbage datagrams and 50 garbage TCP streams","status":"PASS","details":{}}
+{"ts":1791777562.698498,"scenario":"s11-invalid-keys-messages","check":"service still works after garbage","status":"PASS","details":{}}
+{"ts":1791777581.314255,"scenario":"s12-replay","check":"bridge injected 795 duplicate/replayed frames","status":"PASS","details":{}}
+{"ts":1791777581.326918,"scenario":"s12-replay","check":"wireguard delivered no duplicates","status":"PASS","details":{"sent":59,"received":59,"loss_pct":0.0,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.832,"rtt_p95_ms":1.09,"first_ok_after_ms":0.0}}
+{"ts":1791777581.339488,"scenario":"s12-replay","check":"avp-quic delivered no duplicates","status":"PASS","details":{"sent":58,"received":58,"loss_pct":0.0,"dup":0,"max_gap_ms":100.0,"rtt_p50_ms":0.782,"rtt_p95_ms":1.02,"first_ok_after_ms":0.0}}
+{"ts":1791777582.513752,"scenario":"s14-multi-client","check":"node applied all 50 new devices","status":"PASS","details":{}}
+{"ts":1791777605.712736,"scenario":"s14-multi-client","check":"50/50 sessions, loss 0.0%, p95 0.820416 ms","status":"PASS","details":{"sessions_requested":50,"sessions_connected":50,"duration_s":20.0,"pps_per_session":20.0,"packet_size":200,"sent":20050,"received":20050,"loss_pct":0.0,"rtt_p50_ms":0.432335,"rtt_p95_ms":0.820416,"rtt_p99_ms":60.771662,"connect_p50_ms":2.216517,"connect_p95_ms":4.2932559999999995,"errors":[],"node_cpu_seconds":3.450,"node_rss_kb":11488}}
+{"ts":1791777608.848117,"scenario":"s18-control-plane-failure","check":"node keeps running without control plane","status":"PASS","details":{}}
+{"ts":1791777608.977277,"scenario":"s18-control-plane-failure","check":"new AVP sessions accepted from cached registry","status":"PASS","details":{}}
+{"ts":1791777609.273342,"scenario":"s18-control-plane-failure","check":"WireGuard keeps working","status":"PASS","details":{}}
+{"ts":1791777609.41722,"scenario":"s18-control-plane-failure","check":"health reports control plane unreachable","status":"PASS","details":{}}
+{"ts":1791777609.900425,"scenario":"s18-control-plane-failure","check":"node resynchronises after control plane returns","status":"PASS","details":{}}
+{"ts":1791777611.33091,"scenario":"s19-restricted-networks","check":"open network: verdict ok","status":"PASS","details":{}}
+{"ts":1791777611.514469,"scenario":"s19-restricted-networks","check":"real WireGuard client connects right after diagnostics","status":"PASS","details":{"seconds":0.01}}
+{"ts":1791777617.488248,"scenario":"s19-restricted-networks","check":"AVP/QUIC port blocked: partially_blocked, wireguard recommended","status":"PASS","details":{}}
+{"ts":1791777629.357546,"scenario":"s19-restricted-networks","check":"all UDP blocked: udp_blocked, avp-tls recommended","status":"PASS","details":{}}
+{"ts":1791777645.427846,"scenario":"s19-restricted-networks","check":"server unreachable: server_unreachable, no recommendation","status":"PASS","details":{}}
+{"ts":1791777656.497834,"scenario":"s19-restricted-networks","check":"TLS handshake cut: handshake_interrupted","status":"PASS","details":{}}
+{"ts":1791777662.378527,"scenario":"s19-restricted-networks","check":"small path MTU: avp-quic unusable, working alternative recommended","status":"PASS","details":{}}
+{"ts":1791778262.868038,"scenario":"s15-stability","check":"10 min with periodic load: loss 0.08%, reconnects 0","status":"PASS","details":{"sent":1184,"received":1183,"loss_pct":0.08,"dup":0,"max_gap_ms":1000.0,"rtt_p50_ms":0.932,"rtt_p95_ms":9.43,"first_ok_after_ms":0.0,"reconnects":0,"minutes":10,"node_rss_kb":12536}}

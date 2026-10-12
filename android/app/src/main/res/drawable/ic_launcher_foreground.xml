@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A stylised shield with an orbit — the AetherVPN mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF3DDC97"
+        android:pathData="M54,26 L76,34 L76,52 C76,66 66,77 54,82 C42,77 32,66 32,52 L32,34 Z" />
+    <path android:fillColor="#FF0B0F1A"
+        android:pathData="M54,33 L69,39 L69,52 C69,62 62,70 54,74 C46,70 39,62 39,52 L39,39 Z" />
+    <path android:strokeColor="#FF5B8CFF" android:strokeWidth="3" android:fillColor="#00000000"
+        android:pathData="M30,58 C38,46 70,40 80,46" />
+    <path android:fillColor="#FF3DDC97"
+        android:pathData="M50,48 L58,48 L58,62 L50,62 Z" />
+</vector>

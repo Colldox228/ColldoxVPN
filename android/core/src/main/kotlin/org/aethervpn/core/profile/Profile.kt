@@ -165,21 +165,23 @@ data class Profile(
             }
             // Check the version first so that a newer profile gives a clear message.
             val version = try {
-                Json.parseToJsonElement(text).jsonObject["v"]?.jsonPrimitive?.int
-            } catch (e: Exception) {
-                throw ProfileException("profile JSON is invalid: ${e.message}")
+                Json.parseToJsonElement(text).jsonObject["v"]?.jsonPrimitive?.int} catch (e: Exception) {
+                throw ProfileException("profile JSON is invalid: ${clean(e)}")
             }
             if (version != VERSION) throw ProfileException("profile version $version is not supported (supported: $VERSION); update the app")
             val p = try {
-                json.decodeFromString(serializer(), text)
-            } catch (e: SerializationException) {
-                throw ProfileException("profile JSON is invalid: ${e.message}")
+                json.decodeFromString(serializer(), text)} catch (e: SerializationException) {
+                throw ProfileException("profile JSON is invalid: ${clean(e)}")
             } catch (e: IllegalArgumentException) {
-                throw ProfileException("profile JSON is invalid: ${e.message}")
+                throw ProfileException("profile JSON is invalid: ${clean(e)}")
             }
             p.validate()
             return p
         }
+
+        /** Parser messages can quote the input (which holds private keys): keep only the reason. */
+        private fun clean(e: Exception): String =
+            (e.message ?: e.javaClass.simpleName).substringBefore("JSON input:").trim().take(200)
 
         private fun validText(s: String, max: Int) = s.isNotEmpty() && s.toByteArray().size <= max && s.none { it.isISOControl() }
         private fun validPort(p: Int) = p in 1..65535

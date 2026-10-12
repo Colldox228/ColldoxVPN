@@ -1,0 +1,59 @@
+{
+  "report": {
+    "network_available": true,
+    "dns_failed_servers": [],
+    "probes": [
+      {
+        "key": {
+          "server_id": "lab-1",
+          "transport": "wireguard"
+        },
+        "outcome": "ok",
+        "rtt_ms": 1.06736
+      },
+      {
+        "key": {
+          "server_id": "lab-1",
+          "transport": "avp-quic"
+        },
+        "outcome": "failed",
+        "kind": "timeout"
+      },
+      {
+        "key": {
+          "server_id": "lab-1",
+          "transport": "avp-tls"
+        },
+        "outcome": "ok",
+        "rtt_ms": 0.7077760000000001
+      }
+    ]
+  },
+  "diagnosis": {
+    "verdict": "partially_blocked",
+    "working": [
+      {
+        "server_id": "lab-1",
+        "transport": "wireguard"
+      },
+      {
+        "server_id": "lab-1",
+        "transport": "avp-tls"
+      }
+    ],
+    "blocked": [
+      [
+        {
+          "server_id": "lab-1",
+          "transport": "avp-quic"
+        },
+        "timeout"
+      ]
+    ],
+    "not_allowed": [],
+    "recommendation": {
+      "server_id": "lab-1",
+      "transport": "wireguard"
+    }
+  }
+}

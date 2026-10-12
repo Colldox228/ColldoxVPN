@@ -35,6 +35,16 @@ class UtilTest {
     }
 
     @Test
+    fun profileErrorsDoNotQuoteSecrets() {
+        val secret = "c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0c2U"
+        for (bad in listOf("{\"v\":1,\"wg_private_key\":\"$secret\" oops}", "{\"v\":1,\"wg_private_key\":\"$secret\",\"servers\":7}")) {
+            val e = runCatching { org.aethervpn.core.profile.Profile.parse(bad) }.exceptionOrNull()
+            assertTrue(e is org.aethervpn.core.profile.ProfileException, "rejected: $e")
+            assertFalse(e.message!!.contains(secret), "message leaks input: ${e.message}")
+        }
+    }
+
+    @Test
     fun everyVerdictAndFailureHasText() {
         Verdict.entries.forEach { assertTrue(Messages.verdict(it).isNotBlank()) }
         FailureKind.entries.forEach { val (t, h) = Messages.failure(it); assertTrue(t.isNotBlank() && h.isNotBlank()) }

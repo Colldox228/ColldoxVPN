@@ -1,0 +1,22 @@
+{
+  "wireguard": {
+    "sent": 98,
+    "received": 98,
+    "loss_pct": 0.0,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.893,
+    "rtt_p95_ms": 1.13,
+    "first_ok_after_ms": 0.0
+  },
+  "avp-quic": {
+    "sent": 194,
+    "received": 194,
+    "loss_pct": 0.0,
+    "dup": 0,
+    "max_gap_ms": 100.0,
+    "rtt_p50_ms": 0.886,
+    "rtt_p95_ms": 2406.0,
+    "first_ok_after_ms": 0.0
+  }
+}
