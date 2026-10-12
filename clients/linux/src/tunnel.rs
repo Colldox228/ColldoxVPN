@@ -216,16 +216,29 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                     Ok(s) => s,
                     Err(e) => {
                         warn!(error = %e, "connection failed");
-                        let retry_after_ms = match &e {
+                        let mut retry_after_ms = match &e {
                             avp_transport::ConnectError::Rejected { retry_after, .. } => {
                                 retry_after.map(|d| d.as_millis() as u64)
                             }
                             _ => None,
                         };
+                        let unix_now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
+                        let kind = aether_netadapt::classify_auth_failure(
+                            connect_error_kind(&e),
+                            p.issued_at,
+                            unix_now,
+                        );
+                        if kind == FailureKind::Provisioning {
+                            info!("profile was issued moments ago; waiting for the server to apply it");
+                            retry_after_ms = Some(3_000);
+                        }
                         action = sup.handle(
                             Event::ConnectFailed {
                                 key,
-                                kind: connect_error_kind(&e),
+                                kind,
                                 retry_after_ms,
                             },
                             now_ms(clock),

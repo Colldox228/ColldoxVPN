@@ -34,6 +34,9 @@ pub enum FailureKind {
     ProtocolError,
     /// Another device with the same profile took over the session.
     Replaced,
+    /// The server does not know the device *yet*: the profile was issued
+    /// moments ago and nodes have not synchronised (retry shortly).
+    Provisioning,
     /// Transport not allowed by the profile policy.
     PolicyDenied,
     LocalError,
@@ -65,7 +68,7 @@ impl FailureKind {
             Timeout | NetworkUnreachable | DnsFailure | Refused | Interrupted | PathMtu | Reset
             | IdleTimeout => Scope::Path,
             RateLimited | ServerFull | ServerShutdown | SessionExpired | InternalError
-            | ProtocolError => Scope::ServerTransient,
+            | ProtocolError | Provisioning => Scope::ServerTransient,
             PinMismatch | Incompatible | PolicyDenied => Scope::ServerPermanent,
             AuthFailed | Revoked | Replaced => Scope::Account,
             LocalError => Scope::Local,
@@ -102,10 +105,26 @@ impl FailureKind {
             "DEVICE_REVOKED" => Revoked,
             "incompatible" | "UNSUPPORTED_REVISION" | "UNSUPPORTED_CRITICAL_FIELD" => Incompatible,
             "SESSION_REPLACED" => Replaced,
+            "provisioning" => Provisioning,
             "policy" => PolicyDenied,
             "config" | "tun" => LocalError,
             _ => ProtocolError,
         }
+    }
+}
+
+/// Seconds after profile issuance during which "unknown device" means
+/// "nodes have not synchronised yet" rather than "not registered".
+pub const PROVISIONING_GRACE_S: u64 = 180;
+
+/// Refines AUTH_FAILED using the profile's issue time (both in Unix seconds).
+pub fn classify_auth_failure(kind: FailureKind, profile_issued_at: u64, now: u64) -> FailureKind {
+    if kind == FailureKind::AuthFailed
+        && now.saturating_sub(profile_issued_at) < PROVISIONING_GRACE_S
+    {
+        FailureKind::Provisioning
+    } else {
+        kind
     }
 }
 
@@ -133,6 +152,19 @@ mod tests {
             FailureKind::ProtocolError
         );
         assert!(FailureKind::Revoked.is_permanent());
+        assert_eq!(
+            classify_auth_failure(FailureKind::AuthFailed, 1000, 1010),
+            FailureKind::Provisioning
+        );
+        assert_eq!(
+            classify_auth_failure(FailureKind::AuthFailed, 1000, 2000),
+            FailureKind::AuthFailed
+        );
+        assert_eq!(
+            classify_auth_failure(FailureKind::Timeout, 1000, 1010),
+            FailureKind::Timeout
+        );
+        assert!(!FailureKind::Provisioning.is_permanent());
         assert!(!FailureKind::Timeout.is_permanent());
     }
 }

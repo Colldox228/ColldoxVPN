@@ -17,6 +17,6 @@ pub mod supervisor;
 
 pub use backoff::{Backoff, BackoffPolicy};
 pub use diagnose::{diagnose, Diagnosis, ProbeOutcome, ProbeReport, ProbeResult, Verdict};
-pub use failure::{FailureKind, Scope};
+pub use failure::{classify_auth_failure, FailureKind, Scope};
 pub use score::{rank, score, CandidateKey, CandidateStats, Preferences};
 pub use supervisor::{Action, Event, StopReason, Supervisor};

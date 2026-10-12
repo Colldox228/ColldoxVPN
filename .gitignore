@@ -37,3 +37,7 @@ benchmarks/results/raw/
 .vscode/
 *.swp
 __pycache__/
+android/core/build/
+android/core/.gradle/
+android/.kotlin/
+android/core/.kotlin/

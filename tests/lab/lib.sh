@@ -108,7 +108,7 @@ net_up() {
     inns $NS_S ip -6 route add default via $NET_IP6
     bg iperf6 avl-net iperf3 -s -B $NET_IP6 -p 5202
   fi
-  printf 'address=/lab.test/10.98.0.77\naddress=/lab.test/fd98::77\nlisten-address=%s\nbind-interfaces\nno-resolv\nlog-queries\n' "$NET_IP" >"$LAB/dnsmasq.conf"
+  printf 'address=/lab.test/10.98.0.77\naddress=/lab.test/fd98::77\nlisten-address=%s\nbind-interfaces\nno-resolv\nlog-queries\nlog-facility=-\n' "$NET_IP" >"$LAB/dnsmasq.conf"
   bg dnsmasq avl-net dnsmasq -k -C "$LAB/dnsmasq.conf" --pid-file="$LAB/dnsmasq.realpid"
   log "namespaces up"
 }
@@ -266,11 +266,14 @@ cpu_seconds() {
   awk -v hz="$(getconf CLK_TCK)" '{print ($14+$15)/hz}' "/proc/$pid/stat" 2>/dev/null || echo 0
 }
 
+since() { awk -v a="$(date +%s.%N)" -v b="$1" 'BEGIN { printf "%.2f", a - b }'; }
+sub() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.3f", a - b }'; }
+
 rss_kb() { awk '/VmRSS/ {print $2}' "/proc/$1/status" 2>/dev/null || echo 0; }
 
 # Results helpers --------------------------------------------------------------
 RESULTS="${RESULTS_DIR:-$ROOT/benchmarks/results/latest}"
-PASS=0 FAIL=0
+PASS=0 FAIL=0 SKIPPED=0
 
 result() {
   # result <scenario> <name> <PASS|FAIL> [json-details]
@@ -278,7 +281,11 @@ result() {
   mkdir -p "$RESULTS"
   jq -cn --arg sc "$sc" --arg n "$name" --arg s "$status" --argjson d "$details" \
     '{ts: now, scenario: $sc, check: $n, status: $s, details: $d}' >>"$RESULTS/checks.jsonl"
-  if [ "$status" = PASS ]; then PASS=$((PASS + 1)); log "PASS $sc: $name"; else FAIL=$((FAIL + 1)); log "FAIL $sc: $name $details"; fi
+  case "$status" in
+    PASS) PASS=$((PASS + 1)); log "PASS $sc: $name" ;;
+    SKIP) SKIPPED=$((SKIPPED + 1)); log "SKIP $sc: $name $details" ;;
+    *) FAIL=$((FAIL + 1)); log "FAIL $sc: $name $details" ;;
+  esac
 }
 
 check() {

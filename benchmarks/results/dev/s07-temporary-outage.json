@@ -1,0 +1,48 @@
+{
+  "outage_8s": {
+    "wireguard": {
+      "sent": 99,
+      "received": 55,
+      "loss_pct": 44.44,
+      "dup": 0,
+      "max_gap_ms": 9000.0,
+      "rtt_p50_ms": 0.894,
+      "rtt_p95_ms": 1.12,
+      "first_ok_after_ms": 0.0
+    },
+    "avp-quic": {
+      "sent": 139,
+      "received": 94,
+      "loss_pct": 32.37,
+      "dup": 0,
+      "max_gap_ms": 9200.0,
+      "rtt_p50_ms": 0.957,
+      "rtt_p95_ms": 1.39,
+      "first_ok_after_ms": 0.0,
+      "reconnects": 0
+    }
+  },
+  "outage_75s": {
+    "wireguard": {
+      "sent": 427,
+      "received": 57,
+      "loss_pct": 86.65,
+      "dup": 0,
+      "max_gap_ms": 74200.0,
+      "rtt_p50_ms": 0.875,
+      "rtt_p95_ms": 409.0,
+      "first_ok_after_ms": 0.0
+    },
+    "avp-quic": {
+      "sent": 466,
+      "received": 172,
+      "loss_pct": 63.09,
+      "dup": 0,
+      "max_gap_ms": 59000.0,
+      "rtt_p50_ms": 1.18,
+      "rtt_p95_ms": 15120.0,
+      "first_ok_after_ms": 0.0,
+      "reconnects": 1
+    }
+  }
+}

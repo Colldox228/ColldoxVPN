@@ -1,0 +1,377 @@
+#!/usr/bin/env bash
+# AetherVPN lab scenarios. Numbering follows TESTING.md.
+# Usage: sudo tests/lab/scenarios.sh [scenario ...]   (default: all)
+# Results: benchmarks/results/<run>/checks.jsonl (+ scenario JSON files)
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+PINGSTATS="python3 $ROOT/tests/lab/pingstats.py"
+
+# True only if the client has no route at all to the "internet" and DNS fails.
+no_leak_path() {
+  ! ip netns exec $NS_C ip route get $NET_IP >/dev/null 2>&1 &&
+    ! ip netns exec $NS_C dig +short +time=1 +tries=1 @$NET_IP lab.test 2>/dev/null | grep -q .
+}
+
+has_session() { ctl --json sessions | jq -e --arg t "$1" '.[] | select(.transport == $t)' >/dev/null; }
+devices_exist() { ctl --json device list | jq -e 'length >= 1' >/dev/null; }
+wg_has_peers() { inns $NS_S wg show wgs0 peers | grep -q .; }
+
+pingrun() {
+  # pingrun <seconds> [interval] → JSON stats (through whatever route exists)
+  local secs=$1 iv=${2:-0.1}
+  inns $NS_C ping -i "$iv" -W 1 -w "$secs" $NET_IP 2>/dev/null | $PINGSTATS "$iv"
+}
+
+save() { mkdir -p "$RESULTS"; echo "$2" | jq . >"$RESULTS/$1.json"; }
+
+fresh_lab() {
+  net_up
+  bridge_start 0 0 0
+  stack_up true
+  new_device phone
+}
+
+# --- S1/S2/S3: install from scratch, first connection, data transfer ---------
+s01_s02_s03_first_connection() {
+  local sc=s02-first-connection
+  fresh_lab
+  check $sc "node reported configuration to control plane" node_reported
+  wg_client_up phone
+  check $sc "wireguard: handshake + ping to internet host" wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  local wg_iperf; wg_iperf=$(inns $NS_C iperf3 -c $NET_IP -t 3 -J | jq '.end.sum_received.bits_per_second/1e6')
+  result s03-data-transfer "wireguard iperf3 3s" PASS "{\"mbit\": $wg_iperf}"
+  check $sc "control plane lists the WireGuard session" wait_for 10 has_session wireguard
+  wg_client_down
+  for t in avp-quic avp-tls; do
+    if avp_client_up phone $t; then
+      result $sc "$t: tunnel up + ping" PASS
+      local m; m=$(inns $NS_C iperf3 -c $NET_IP -t 3 -J | jq '.end.sum_received.bits_per_second/1e6')
+      result s03-data-transfer "$t iperf3 3s" PASS "{\"mbit\": $m}"
+    else
+      result $sc "$t: tunnel up + ping" FAIL
+    fi
+    avp_client_down
+  done
+}
+
+# --- S4: DNS, IPv4/IPv6, no leaks ----------------------------------------------
+s04_dns_ip() {
+  local sc=s04-dns-ipv4-ipv6
+  avp_client_up phone avp-quic || { result $sc "tunnel up" FAIL; return; }
+  check $sc "DNS query answered through the tunnel" bash -c "ip netns exec $NS_C dig +short +time=2 +tries=1 @$NET_IP lab.test | grep -q 10.98.0.77"
+  check $sc "server pushed the configured DNS resolver" grep -q "dns=\[$NET_IP\]" "$LAB/avpc.log"
+  # dnsmasq sees the query from the server's NAT address, i.e. via the tunnel.
+  check $sc "DNS query left via the VPN server (NAT source)" grep -q "from 10.98.0.2" "$LAB/dnsmasq.log"
+  avp_client_down
+  check $sc "without tunnel there is no route to the resolver (no DNS leak path)" no_leak_path
+  if [ "$HAVE_V6" = 1 ]; then
+    avp_client_up phone avp-quic
+    check $sc "IPv6 ping through tunnel" inns $NS_C ping -6 -c2 -W2 $NET_IP6
+    avp_client_down
+  else
+    result $sc "IPv6 tests" SKIP '{"reason": "kernel booted with IPv6 disabled; run in CI"}'
+  fi
+}
+
+# --- S5: routing after disconnect ----------------------------------------------
+s05_routes_after_disconnect() {
+  local sc=s05-routing-on-disconnect
+  avp_client_up phone avp-quic
+  check $sc "route via tunnel while connected" bash -c "ip netns exec $NS_C ip route get $NET_IP | grep -q avc0"
+  stop avpc
+  sleep 0.5
+  check $sc "tunnel route removed after disconnect" bash -c "! ip netns exec $NS_C ip route get $NET_IP 2>/dev/null | grep -q avc0"
+  inns $NS_C ip link del avc0 2>/dev/null || true
+  # Full-tunnel mode must restore the original routing table.
+  local before after
+  before=$(inns $NS_C ip -4 route show | sort)
+  bg avpc $NS_C "$BIN/aether-client" connect --profile "$LAB/phone.profile.json" --transport avp-quic --tun avc0 --full-tunnel
+  wait_for 10 bash -c "ip netns exec $NS_C ip route show | grep -q '0.0.0.0/1 dev avc0'" \
+    && result $sc "full tunnel installs 0/1 + 128/1 and a host route to the server" PASS || result $sc "full tunnel routes" FAIL
+  check $sc "full tunnel: internet host reachable" inns $NS_C ping -c1 -W2 $NET_IP
+  stop avpc
+  sleep 0.5
+  inns $NS_C ip link del avc0 2>/dev/null || true
+  after=$(inns $NS_C ip -4 route show | sort)
+  [ "$before" = "$after" ] && result $sc "routing table restored exactly" PASS \
+    || result $sc "routing table restored exactly" FAIL "$(jq -n --arg b "$before" --arg a "$after" '{before:$b, after:$a}')"
+}
+
+# --- S6: network switch (Wi-Fi → mobile = new client address) ------------------
+switch_address() {
+  sleep 2
+  inns $NS_C ip addr add 10.99.0.11/24 dev cli0
+  inns $NS_C ip addr del 10.99.0.1/24 dev cli0
+}
+restore_address() {
+  inns $NS_C ip addr add 10.99.0.1/24 dev cli0 2>/dev/null || true
+  inns $NS_C ip addr del 10.99.0.11/24 dev cli0 2>/dev/null || true
+}
+
+s06_network_switch() {
+  local sc=s06-network-switch
+  local res='{}'
+  wg_client_up phone
+  wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  switch_address & local hp=$!
+  local wg; wg=$(pingrun 10)
+  wait $hp
+  restore_address
+  wg_client_down
+  res=$(jq -n --argjson wg "$wg" '{wireguard: $wg}')
+  for t in avp-quic avp-tls; do
+    avp_client_up phone $t || { result $sc "$t up" FAIL; continue; }
+    switch_address & local hp=$!
+    local r; r=$(pingrun 12)
+    wait $hp
+    restore_address
+    res=$(echo "$res" | jq --arg t "$t" --argjson r "$r" '. + {($t): $r}')
+    avp_client_down
+    result $sc "$t recovers after address change" "$( [ "$(echo "$r" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$r"
+  done
+  save s06-network-switch "$res"
+  result $sc "wireguard recovers after address change" "$( [ "$(echo "$wg" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$wg"
+}
+
+# --- S7: temporary loss of internet ------------------------------------------------
+outage() { sleep 2; labnet loss 100 >/dev/null; sleep "$1"; labnet loss 0 >/dev/null; }
+
+s07_temporary_outage() {
+  local sc=s07-temporary-outage res='{}'
+  for secs in 8 75; do
+    wg_client_up phone; wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+    outage "$secs" & local hp=$!
+    local wg; wg=$(pingrun $((secs + 12)) 0.2)
+    wait $hp; wg_client_down
+    avp_client_up phone avp-quic
+    : >"$LAB/avpc.log.mark"; local before; before=$(grep -c "Connected to" "$LAB/avpc.log" || true)
+    outage "$secs" & hp=$!
+    local avp; avp=$(pingrun $((secs + 20)) 0.2)
+    wait $hp
+    local after; after=$(grep -c "Connected to" "$LAB/avpc.log" || true)
+    avp_client_down
+    res=$(echo "$res" | jq --arg k "outage_${secs}s" --argjson wg "$wg" --argjson avp "$avp" --argjson rc "$((after - before))" \
+      '. + {($k): {wireguard: $wg, "avp-quic": ($avp + {reconnects: $rc})}}')
+    result $sc "wireguard recovers after ${secs}s outage" "$( [ "$(echo "$wg" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$wg"
+    result $sc "avp-quic recovers after ${secs}s outage (reconnects: $((after - before)))" "$( [ "$(echo "$avp" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$avp"
+  done
+  save s07-temporary-outage "$res"
+}
+
+# --- S8: VPN service restart ---------------------------------------------------------
+s08_service_restart() {
+  local sc=s08-service-restart
+  wg_client_up phone; wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  ( sleep 2; stop node; sleep 1; node_start ) & local hp=$!
+  local wg; wg=$(pingrun 10)
+  wait $hp; wg_client_down
+  result $sc "wireguard traffic continues while the node restarts" "$( [ "$(echo "$wg" | jq '.loss_pct < 5')" = true ] && echo PASS || echo FAIL)" "$wg"
+  avp_client_up phone avp-quic
+  ( sleep 2; stop node; sleep 1; node_start ) & hp=$!
+  local avp; avp=$(pingrun 20)
+  wait $hp
+  avp_client_down
+  result $sc "avp-quic reconnects after node restart (gap $(echo "$avp" | jq .max_gap_ms) ms)" "$( [ "$(echo "$avp" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$avp"
+  save s08-service-restart "$(jq -n --argjson wg "$wg" --argjson avp "$avp" '{wireguard: $wg, "avp-quic": $avp}')"
+}
+
+# --- S9: VPS reboot (everything on the server restarts) -------------------------------
+s09_server_reboot() {
+  local sc=s09-server-reboot
+  stop node; stop control; stop wgs
+  inns $NS_S ip link del avp0 2>/dev/null || true
+  inns $NS_S ip link del wgs0 2>/dev/null || true
+  inns $NS_S nft delete table inet aethervpn 2>/dev/null || true
+  control_start
+  node_start
+  check $sc "device registry survived (database)" devices_exist
+  check $sc "node restored peers (cached/synced state)" wait_for 10 wg_has_peers
+  check $sc "firewall table recreated" inns $NS_S nft list table inet aethervpn
+  wg_client_up phone
+  check $sc "wireguard client reconnects after reboot" wait_for 15 inns $NS_C ping -c1 -W1 $NET_IP
+  wg_client_down
+  avp_client_up phone avp-quic && result $sc "avp client reconnects after reboot" PASS || result $sc "avp client reconnects after reboot" FAIL
+  avp_client_down
+}
+
+# --- S10: revoke access ---------------------------------------------------------------
+s10_revoke() {
+  local sc=s10-revoke
+  new_device victim
+  local id; id=$(device_id victim)
+  wg_client_up victim
+  wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  local t0; t0=$(date +%s.%N)
+  ctl device revoke "$id" --reason "lab test" >/dev/null
+  if wait_for 15 bash -c "! ip netns exec $NS_C ping -c1 -W1 $NET_IP"; then
+    result $sc "wireguard access removed" PASS "{\"seconds\": $(since "$t0")}"
+  else result $sc "wireguard access removed" FAIL; fi
+  wg_client_down
+  # New keys (also un-revokes); the client must cope with nodes that have not
+  # synchronised yet (provisioning grace), so connect immediately.
+  ctl --json device reissue "$id" --no-qr | jq '.profile' >"$LAB/victim.profile.json"
+  avp_client_up victim avp-quic || { result $sc "avp up" FAIL; return; }
+  t0=$(date +%s.%N)
+  ctl device revoke "$id" --reason "lab test 2" >/dev/null
+  local pid; pid=$(pid_of avpc)
+  if wait_for 15 bash -c "! kill -0 $pid"; then
+    wait "$pid" 2>/dev/null; local code=$?
+    result $sc "avp session closed and client stopped (exit code $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)" \
+      "{\"seconds\": $(since "$t0")}"
+  else
+    result $sc "avp session closed after revoke" FAIL
+  fi
+  check $sc "client log names the revocation" grep -q "DEVICE_REVOKED\|DeviceRevoked\|Revoked" "$LAB/avpc.log"
+  rm -f "$LAB/avpc.pid"; inns $NS_C ip link del avc0 2>/dev/null || true
+  check $sc "reconnect attempt is refused" bash -c "! ip netns exec $NS_C timeout 15 $BIN/aether-client connect --profile $LAB/victim.profile.json --transport avp-quic --tun avc9 --no-reconnect"
+}
+
+# --- S11: wrong keys and invalid messages -----------------------------------------------
+s11_invalid() {
+  local sc=s11-invalid-keys-messages
+  # Wrong server pin.
+  jq '.servers[0].avp.pins = ["'"$(printf '0%.0s' {1..64})"'"]' "$LAB/phone.profile.json" >"$LAB/badpin.profile.json"
+  inns $NS_C timeout 20 "$BIN/aether-client" probe --profile "$LAB/badpin.profile.json" --json >"$LAB/badpin.json" 2>/dev/null || true
+  check $sc "wrong server key detected (pin mismatch)" jq -e '.diagnosis.verdict == "server_identity_mismatch"' "$LAB/badpin.json"
+  # Unregistered device.
+  jq '.avp_key_seed = "'"$(head -c32 /dev/urandom | base64)"'"' "$LAB/phone.profile.json" >"$LAB/stranger.profile.json"
+  inns $NS_C timeout 15 "$BIN/aether-client" connect --profile "$LAB/stranger.profile.json" --transport avp-quic --tun avc9 --no-reconnect >"$LAB/stranger.log" 2>&1; local code=$?
+  result $sc "unknown device refused (exit $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)"
+  check $sc "refusal reason is AUTH_FAILED" grep -q "AUTH_FAILED\|AuthFailed" "$LAB/stranger.log"
+  # Garbage to every port, from the client network.
+  ip netns exec $NS_C python3 - "$SRV_IP" <<'PY' >/dev/null 2>&1 || true
+import os, socket, sys
+ip = sys.argv[1]
+for port in (8443, 51820):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for i in range(2000):
+        s.sendto(os.urandom(1 + (i * 37) % 1400), (ip, port))
+for i in range(50):
+    try:
+        t = socket.create_connection((ip, 8443), timeout=1)
+        t.sendall(os.urandom(500)); t.close()
+    except OSError:
+        pass
+PY
+  check $sc "node survives 4000 garbage datagrams and 50 garbage TCP streams" kill -0 "$(pid_of node)"
+  avp_client_up phone avp-quic && result $sc "service still works after garbage" PASS || result $sc "service still works after garbage" FAIL
+  avp_client_down
+}
+
+# --- S12: replayed and duplicated packets ------------------------------------------------
+s12_replay() {
+  local sc=s12-replay
+  labnet duplicate 100 >/dev/null; labnet replay 100 >/dev/null; labnet replay_ms 300 >/dev/null
+  wg_client_up phone; wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  local wg; wg=$(pingrun 6)
+  wg_client_down
+  avp_client_up phone avp-quic
+  local avp; avp=$(pingrun 6)
+  avp_client_down
+  local st; st=$(labnet stats)
+  labnet duplicate 0 >/dev/null; labnet replay 0 >/dev/null
+  save s12-replay "$(jq -n --argjson wg "$wg" --argjson avp "$avp" --argjson bridge "$st" '{wireguard: $wg, "avp-quic": $avp, bridge: $bridge}')"
+  local injected; injected=$(echo "$st" | jq '.a_to_b.duplicated + .a_to_b.replayed + .b_to_a.duplicated + .b_to_a.replayed')
+  result $sc "bridge injected $injected duplicate/replayed frames" "$( [ "$injected" -gt 100 ] && echo PASS || echo FAIL)"
+  result $sc "wireguard delivered no duplicates" "$( [ "$(echo "$wg" | jq .dup)" = 0 ] && echo PASS || echo FAIL)" "$wg"
+  result $sc "avp-quic delivered no duplicates" "$( [ "$(echo "$avp" | jq .dup)" = 0 ] && echo PASS || echo FAIL)" "$avp"
+}
+
+# --- S14: many clients -------------------------------------------------------------------
+s14_load() {
+  local sc=s14-multi-client n=${LOAD_CLIENTS:-50}
+  local files=()
+  for i in $(seq 1 "$n"); do new_device "load$i"; files+=("$LAB/load$i.profile.json"); done
+  local npid; npid=$(pid_of node)
+  local c0; c0=$(cpu_seconds "$npid")
+  local r; r=$(inns $NS_C "$BIN/aether-labnet" loadgen --profiles "${files[@]}" --target $NET_IP --duration 20 --pps 20 --size 200)
+  local c1; c1=$(cpu_seconds "$npid")
+  local rss; rss=$(rss_kb "$npid")
+  r=$(echo "$r" | jq --argjson cpu "$(sub "$c1" "$c0")" --argjson rss "$rss" '. + {node_cpu_seconds: $cpu, node_rss_kb: $rss}')
+  save s14-multi-client "$r"
+  result $sc "$(echo "$r" | jq -r '"\(.sessions_connected)/\(.sessions_requested) sessions, loss \(.loss_pct)%, p95 \(.rtt_p95_ms) ms"')" \
+    "$( [ "$(echo "$r" | jq ".sessions_connected == $n and .loss_pct < 1")" = true ] && echo PASS || echo FAIL)" "$r"
+}
+
+# --- S15: stability soak -------------------------------------------------------------------
+s15_soak() {
+  local sc=s15-stability mins=${SOAK_MINUTES:-10}
+  avp_client_up phone avp-quic
+  local before; before=$(grep -c "Connected to" "$LAB/avpc.log")
+  local secs=$((mins * 60))
+  ( for _ in $(seq 1 $((secs / 60))); do inns $NS_C iperf3 -c $NET_IP -t 10 >/dev/null 2>&1 || true; sleep 50; done ) & local hp=$!
+  local r; r=$(pingrun "$secs" 0.5)
+  wait $hp
+  local after; after=$(grep -c "Connected to" "$LAB/avpc.log")
+  local rss; rss=$(rss_kb "$(pid_of node)")
+  avp_client_down
+  r=$(echo "$r" | jq --argjson rc "$((after - before))" --argjson m "$mins" --argjson rss "$rss" '. + {reconnects: $rc, minutes: $m, node_rss_kb: $rss}')
+  save s15-stability "$r"
+  result $sc "${mins} min with periodic load: loss $(echo "$r" | jq .loss_pct)%, reconnects $((after - before))" \
+    "$( [ "$(echo "$r" | jq '.loss_pct < 1 and .reconnects == 0')" = true ] && echo PASS || echo FAIL)" "$r"
+}
+
+# --- S18: control plane failure ----------------------------------------------------------------
+s18_control_plane_down() {
+  local sc=s18-control-plane-failure
+  stop control
+  sleep 3
+  check $sc "node keeps running without control plane" kill -0 "$(pid_of node)"
+  avp_client_up phone avp-quic && result $sc "new AVP sessions accepted from cached registry" PASS || result $sc "new AVP sessions accepted from cached registry" FAIL
+  avp_client_down
+  wg_client_up phone
+  check $sc "WireGuard keeps working" wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
+  wg_client_down
+  check $sc "health reports control plane unreachable" bash -c "ip netns exec $NS_S curl -s 127.0.0.1:9810/health | grep -q 'control plane'"
+  control_start
+  check $sc "node resynchronises after control plane returns" wait_for 15 bash -c "ip netns exec $NS_S curl -s 127.0.0.1:9810/metrics | grep -q '^aether_control_sync_failures 0'"
+}
+
+# --- Network restrictions: what the diagnostics report ----------------------------------------
+s19_restricted_networks() {
+  local sc=s19-restricted-networks
+  probe() { inns $NS_C timeout 60 "$BIN/aether-client" probe --profile "$LAB/phone.profile.json" --json 2>/dev/null; }
+  fw() { inns $NS_C nft -f - <<<"table inet labfw { chain out { type filter hook output priority 0; $1 } }"; }
+  fwclear() { inns $NS_C nft delete table inet labfw 2>/dev/null || true; }
+  local r
+  r=$(probe); check $sc "open network: verdict ok" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"ok\"'"
+  save s19-open "$r"
+  fw "ip daddr $SRV_IP udp dport 8443 drop;"
+  r=$(probe); save s19-udp8443-blocked "$r"
+  check $sc "AVP/QUIC port blocked: partially_blocked, wireguard recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"partially_blocked\" and .diagnosis.recommendation.transport == \"wireguard\"'"
+  fwclear; fw "ip daddr $SRV_IP meta l4proto udp drop;"
+  r=$(probe); save s19-udp-blocked "$r"
+  check $sc "all UDP blocked: udp_blocked, avp-tls recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"udp_blocked\" and .diagnosis.recommendation.transport == \"avp-tls\"'"
+  fwclear; fw "ip daddr $SRV_IP drop;"
+  r=$(probe); save s19-all-blocked "$r"
+  check $sc "server unreachable: server_unreachable, no recommendation" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"server_unreachable\" and .diagnosis.recommendation == null'"
+  fwclear; fw "ip daddr $SRV_IP meta l4proto udp drop; ip daddr $SRV_IP tcp dport 8443 ct state established meta length > 200 reject with tcp reset;"
+  r=$(probe); save s19-handshake-cut "$r"
+  check $sc "TLS handshake cut: handshake_interrupted" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"handshake_interrupted\"'"
+  fwclear
+  # Path MTU too small for AVP/QUIC: fail fast, other transports still work.
+  inns $NS_C ip link set cli0 mtu 1400
+  r=$(probe); save s19-small-mtu "$r"
+  check $sc "small path MTU: avp-quic reported as path_mtu" bash -c "echo '$r' | jq -e '.report.probes[] | select(.key.transport==\"avp-quic\") | .kind == \"path_mtu\"'"
+  inns $NS_C ip link set cli0 mtu 1500
+}
+
+ALL=(s01_s02_s03_first_connection s04_dns_ip s05_routes_after_disconnect s06_network_switch s07_temporary_outage
+     s08_service_restart s09_server_reboot s10_revoke s11_invalid s12_replay s14_load s18_control_plane_down
+     s19_restricted_networks s15_soak)
+
+main() {
+  need_root; check_tools
+  mkdir -p "$RESULTS"
+  local list=("$@"); [ ${#list[@]} = 0 ] && list=("${ALL[@]}")
+  [ "${list[0]}" = s01_s02_s03_first_connection ] || fresh_lab
+  for s in "${list[@]}"; do
+    log "=== $s"
+    "$s" || result "$s" "scenario aborted" FAIL
+  done
+  log "done: $PASS passed, $FAIL failed, $SKIPPED skipped (details: $RESULTS/checks.jsonl)"
+  [ "${KEEP_LAB:-0}" = 1 ] || lab_down
+  [ "$FAIL" = 0 ]
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

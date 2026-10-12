@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "provider": "AetherVPN",
+  "device_id": "4f8e2a8e-0d3c-4bd3-9a51-1f0c3e9c2b10",
+  "device_name": "Телефон Ани",
+  "issued_at": 1760000000,
+  "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
+  "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+  "avp_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
+  "dns": [
+    "1.1.1.1",
+    "2606:4700:4700::1111"
+  ],
+  "servers": [
+    {
+      "id": "fra-1",
+      "name": "Frankfurt",
+      "country": "DE",
+      "host": "203.0.113.10",
+      "egress_ips": [
+        "203.0.113.10"
+      ],
+      "wg": {
+        "port": 51820,
+        "public_key": "REREREREREREREREREREREREREREREREREREREREREQ=",
+        "alt_ports": [
+          4500
+        ],
+        "ipv4": "10.66.0.5/32",
+        "ipv6": "fd42:a37b:91c0:1::5/128",
+        "mtu": 1420
+      },
+      "avp": {
+        "quic_port": 8443,
+        "tls_port": 8443,
+        "pins": [
+          "abababababababababababababababababababababababababababababababab"
+        ]
+      }
+    },
+    {
+      "id": "ams-1",
+      "name": "Amsterdam",
+      "host": "vpn2.example.net",
+      "wg": {
+        "port": 51820,
+        "public_key": "VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=",
+        "ipv4": "10.66.0.5/32",
+        "ipv6": null,
+        "mtu": 1280
+      },
+      "avp": null
+    }
+  ],
+  "policy": {
+    "allowed_transports": [
+      "wireguard",
+      "avp-quic"
+    ],
+    "allow_experimental": true
+  }
+}
