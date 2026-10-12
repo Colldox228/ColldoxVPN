@@ -1,4 +1,4 @@
-# AetherVPN: пошаговое руководство для новичка
+# Nyqorix VPN: пошаговое руководство для новичка
 
 От аренды сервера до первого подключения телефона. Опыт администрирования
 не нужен: все команды можно копировать как есть. На всё уйдёт около
@@ -31,7 +31,7 @@
 | **sudo** | «выполнить от имени администратора» на сервере |
 | **Профиль** | файл с ключами для одного устройства (выдаётся QR-кодом) |
 | **WireGuard** | надёжный проверенный VPN-протокол; используется по умолчанию |
-| **AVP** | собственный экспериментальный протокол проекта; по умолчанию выключен |
+| **NQX** | Nyqorix Transport — собственный экспериментальный протокол проекта; по умолчанию выключен |
 | **APK** | установочный файл Android-приложения |
 
 ---
@@ -68,7 +68,7 @@
 «Security group» или «Сетевые правила», разрешите входящие соединения:
 
 * `51820` UDP — WireGuard;
-* `8443` UDP и `8443` TCP — AVP (если будете пробовать);
+* `8443` UDP и `8443` TCP — NQX (если будете пробовать);
 * `22` TCP — SSH (обычно уже открыт).
 
 Больше ничего открывать не нужно. Порты управления сервером в интернет
@@ -78,8 +78,8 @@
 
 Нужны два файла:
 
-* серверный архив `aethervpn-<версия>-x86_64.tar.gz` и файл `.sha256` к нему;
-* приложение `aethervpn*.apk`.
+* серверный архив `nyqorix-<версия>-x86_64.tar.gz` и файл `.sha256` к нему;
+* приложение `nyqorix*.apk`.
 
 **Способ А — из релиза.** На странице репозитория на GitHub:
 **Releases** → последний релиз → **Assets**. Релизы готовит
@@ -92,7 +92,7 @@ workflow `.github/workflows/release.yml`. Владелец репозитори�
 **Artifacts**:
 
 * `deploy-results` содержит серверный архив (`dist/…tar.gz`);
-* `aethervpn-apk` содержит `app-debug.apk`.
+* `nyqorix-apk` содержит `app-debug.apk`.
 
 Артефакты хранятся 90 дней; для скачивания нужно войти в GitHub.
 
@@ -129,7 +129,7 @@ apt update && apt -y upgrade
 
 ```bash
 cd Downloads        # Windows/macOS: папка «Загрузки»
-scp aethervpn-*-x86_64.tar.gz aethervpn-*-x86_64.tar.gz.sha256 root@203.0.113.10:
+scp nyqorix-*-x86_64.tar.gz nyqorix-*-x86_64.tar.gz.sha256 root@203.0.113.10:
 ```
 
 Двоеточие в конце обязательно.
@@ -139,9 +139,9 @@ scp aethervpn-*-x86_64.tar.gz aethervpn-*-x86_64.tar.gz.sha256 root@203.0.113.10
 Вернитесь в окно, где вы на сервере:
 
 ```bash
-sha256sum -c aethervpn-*-x86_64.tar.gz.sha256      # должно быть «OK»
-tar xzf aethervpn-*-x86_64.tar.gz
-cd aethervpn-*-x86_64
+sha256sum -c nyqorix-*-x86_64.tar.gz.sha256      # должно быть «OK»
+tar xzf nyqorix-*-x86_64.tar.gz
+cd nyqorix-*-x86_64
 sudo ./deploy/install.sh --dry-run
 ```
 
@@ -175,7 +175,7 @@ sudo ./deploy/install.sh --country NL
 **Сохраните пароль резервных копий** — без него копию не восстановить:
 
 ```bash
-sudo cat /etc/aethervpn/backup.pass
+sudo cat /etc/nyqorix/backup.pass
 ```
 
 Скопируйте строку в менеджер паролей или в надёжное место.
@@ -183,23 +183,23 @@ sudo cat /etc/aethervpn/backup.pass
 ## 7. Создайте профиль для телефона
 
 ```bash
-sudo aetherctl device add "Мой телефон"
+sudo nyqctl device add "Мой телефон"
 ```
 
-В терминале появится **QR-код** и ссылка `aether://import/…`.
+В терминале появится **QR-код** и ссылка `nyqorix://import/…`.
 
 * QR-код и ссылка показываются **один раз** и содержат ключи этого
   телефона. Не публикуйте их и не пересылайте через открытые чаты.
 * Если QR-код «развалился», разверните окно терминала на весь экран
-  или уменьшите шрифт (Ctrl и «−») и выполните `sudo aetherctl device
-  reissue <id>`. `<id>` можно узнать командой `sudo aetherctl device
+  или уменьшите шрифт (Ctrl и «−») и выполните `sudo nyqctl device
+  reissue <id>`. `<id>` можно узнать командой `sudo nyqctl device
   list`. Старый профиль после этого перестанет работать.
 * Для каждого устройства делайте отдельный профиль. Один профиль на двух
   устройствах работать одновременно не будет.
 
 ## 8. Установите приложение на телефон
 
-1. Перенесите `aethervpn….apk` на телефон: через USB-кабель, облако,
+1. Перенесите `nyqorix….apk` на телефон: через USB-кабель, облако,
    мессенджер «Избранное» или скачайте прямо с телефона из GitHub.
 2. Откройте файл на телефоне. Android попросит разрешить установку из
    этого источника: **Настройки → Разрешить из этого источника**.
@@ -214,11 +214,11 @@ sudo aetherctl device add "Мой телефон"
 
 ## 9. Первое подключение
 
-1. Откройте **AetherVPN** → **«Добавить профиль»** → **«Сканировать»**.
+1. Откройте **Nyqorix VPN** → **«Добавить профиль»** → **«Сканировать»**.
    Разрешите доступ к камере и наведите её на QR-код в терминале.
 2. Появится «Профиль добавлен». Нажмите «Готово».
 3. На главном экране нажмите большую кнопку **«Подключить»**.
-4. Android спросит: *«Разрешить AetherVPN создать VPN-подключение?»* →
+4. Android спросит: *«Разрешить Nyqorix VPN создать VPN-подключение?»* →
    **ОК**. Это системное разрешение запрашивается один раз.
 5. Кольцо станет зелёным, появится надпись **«Защищено»**, адрес в
    туннеле и внешний IP сервера.
@@ -231,14 +231,14 @@ sudo aetherctl device add "Мой телефон"
   test). В списке должны быть DNS-серверы из профиля (по умолчанию
   Cloudflare 1.1.1.1 и Quad9 9.9.9.9), а не серверы вашего
   мобильного оператора;
-* на сервере видно подключение: `sudo aetherctl sessions`.
+* на сервере видно подключение: `sudo nyqctl sessions`.
 
 **Поздравляем — VPN работает.**
 
 ### Рекомендуемые настройки на телефоне
 
 * **Постоянная VPN и блокировка без VPN.** Приложение → «Настройки» →
-  «Открыть настройки VPN Android» → шестерёнка рядом с AetherVPN →
+  «Открыть настройки VPN Android» → шестерёнка рядом с Nyqorix VPN →
   включите **«Постоянная VPN»** и **«Блокировать соединения без VPN»**.
   Тогда при обрыве трафик не пойдёт мимо туннеля.
 * **«Не направлять локальную сеть в VPN»** — если нужен доступ к
@@ -253,7 +253,7 @@ sudo aetherctl device add "Мой телефон"
    | Сообщение | Что делать |
    |---|---|
    | «Сервер не отвечает ни по одному способу» | проверьте, что порты открыты в панели провайдера (раздел 2) и что сервер работает (ниже) |
-   | «Эта сеть, похоже, блокирует UDP» | WireGuard в этой сети не работает. Можно включить AVP/TLS (раздел 12) или подключиться через другую сеть |
+   | «Эта сеть, похоже, блокирует UDP» | WireGuard в этой сети не работает. Можно включить NQX/TLS (раздел 12) или подключиться через другую сеть |
    | «Часть способов недоступна» | нажмите «Использовать и подключить» — будет выбран рабочий вариант |
    | «Подлинность сервера не подтверждена» | сервер переустановлен, или соединение перехватывают. Выдайте новый профиль (раздел 7) |
    | «Устройство не зарегистрировано» / «Доступ отозван» | выдайте новый профиль |
@@ -261,11 +261,11 @@ sudo aetherctl device add "Мой телефон"
 2. На сервере выполните проверку:
 
    ```bash
-   sudo /opt/aethervpn/current/deploy/healthcheck.sh
+   sudo /opt/nyqorix/current/deploy/healthcheck.sh
    ```
 
    Строки с `!` укажут проблему. Подробный журнал:
-   `sudo journalctl -u aether-node -n 50`.
+   `sudo journalctl -u nyqorix-node -n 50`.
 
 3. Журнал приложения: «Настройки» → «Журнал» → «Поделиться». Ключей в
    журнале нет, его можно показать тому, кто помогает.
@@ -278,21 +278,21 @@ sudo aetherctl device add "Мой телефон"
 
 | Задача | Команда на сервере |
 |---|---|
-| Добавить ещё устройство | `sudo aetherctl device add "Ноутбук"` |
-| Список устройств | `sudo aetherctl device list` |
-| Отключить потерянный телефон | `sudo aetherctl device revoke <id>` |
-| Кто подключён | `sudo aetherctl sessions` |
-| Состояние сервера | `sudo aetherctl status` и `sudo /opt/aethervpn/current/deploy/healthcheck.sh` |
-| Резервная копия вручную | `sudo /opt/aethervpn/current/deploy/backup.sh` |
-| Обновить сервер | загрузить новый архив (раздел 5), затем `sudo /opt/aethervpn/current/deploy/update.sh aethervpn-<новая>-x86_64.tar.gz` |
-| Откатить обновление | `sudo /opt/aethervpn/current/deploy/rollback.sh` |
+| Добавить ещё устройство | `sudo nyqctl device add "Ноутбук"` |
+| Список устройств | `sudo nyqctl device list` |
+| Отключить потерянный телефон | `sudo nyqctl device revoke <id>` |
+| Кто подключён | `sudo nyqctl sessions` |
+| Состояние сервера | `sudo nyqctl status` и `sudo /opt/nyqorix/current/deploy/healthcheck.sh` |
+| Резервная копия вручную | `sudo /opt/nyqorix/current/deploy/backup.sh` |
+| Обновить сервер | загрузить новый архив (раздел 5), затем `sudo /opt/nyqorix/current/deploy/update.sh nyqorix-<новая>-x86_64.tar.gz` |
+| Откатить обновление | `sudo /opt/nyqorix/current/deploy/rollback.sh` |
 
 Резервные копии делаются автоматически каждую ночь
-(`/var/backups/aethervpn`). Раз в месяц скачивайте свежую копию на
+(`/var/backups/nyqorix`). Раз в месяц скачивайте свежую копию на
 компьютер:
 
 ```bash
-scp root@203.0.113.10:/var/backups/aethervpn/aethervpn-*.gpg .
+scp root@203.0.113.10:/var/backups/nyqorix/nyqorix-*.gpg .
 ```
 
 Если сервер пропадёт, копия и пароль из раздела 6 позволят восстановить
@@ -302,32 +302,32 @@ scp root@203.0.113.10:/var/backups/aethervpn/aethervpn-*.gpg .
 Обновление приложения — установите новый APK поверх старого (при
 постоянной подписи профиль сохранится).
 
-## 12. Экспериментальный протокол AVP (по желанию)
+## 12. Экспериментальный протокол NQX (по желанию)
 
-AVP — собственный протокол проекта поверх QUIC (UDP) или TLS (TCP). Его
-стоит пробовать, если в вашей сети не работает WireGuard, или для
-тестов. **Он экспериментальный и не проходил аудит.**
+NQX (Nyqorix Transport) — собственный протокол проекта поверх QUIC (UDP)
+или TLS (TCP). Его стоит пробовать, если в вашей сети не работает
+WireGuard, или для тестов. **Он экспериментальный и не проходил аудит.**
 
-1. На сервере разрешите AVP для новых профилей:
+1. На сервере разрешите NQX для новых профилей:
    ```bash
-   sudo sed -i 's/^allow_experimental = false/allow_experimental = true/' /etc/aethervpn/control.toml
-   sudo systemctl restart aether-control
-   sudo aetherctl device reissue <id>      # новый профиль с разрешением AVP
+   sudo sed -i 's/^allow_experimental = false/allow_experimental = true/' /etc/nyqorix/control.toml
+   sudo systemctl restart nyqorix-control
+   sudo nyqctl device reissue <id>      # новый профиль с разрешением NQX
    ```
 2. В приложении импортируйте новый профиль → «Настройки» → включите
-   «Разрешить AVP». В автоматическом режиме приложение будет
-   использовать AVP только тогда, когда это лучше по измерениям или
+   «Разрешить NQX». В автоматическом режиме приложение будет
+   использовать NQX только тогда, когда это лучше по измерениям или
    WireGuard не работает.
 
-AVP есть в приложении, только если APK собран с нативной библиотекой.
-CI-сборки её содержат. Если в «Настройках» написано «AVP не входит в
+NQX есть в приложении, только если APK собран с нативной библиотекой.
+CI-сборки её содержат. Если в «Настройках» написано «NQX не входит в
 эту сборку», значит, библиотеки нет.
 
 ## 13. Удаление
 
 ```bash
-sudo /opt/aethervpn/current/deploy/uninstall.sh            # ключи, база и копии сохранятся
-sudo /opt/aethervpn/current/deploy/uninstall.sh --purge    # удалить всё, включая ключи
+sudo /opt/nyqorix/current/deploy/uninstall.sh            # ключи, база и копии сохранятся
+sudo /opt/nyqorix/current/deploy/uninstall.sh --purge    # удалить всё, включая ключи
 ```
 
 На телефоне: приложение → «Настройки» → «Удалить профиль», затем удалите
@@ -353,10 +353,10 @@ git clone https://github.com/Colldox228/ColldoxVPN.git && cd ColldoxVPN
 scripts/release.sh
 
 # Android: нужен Android SDK (проще всего — Android Studio, затем
-# ANDROID_HOME=~/Android/Sdk). Для AVP — NDK и cargo-ndk:
+# ANDROID_HOME=~/Android/Sdk). Для NQX — NDK и cargo-ndk:
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 cargo install cargo-ndk
-scripts/build-android-native.sh          # необязательно: без AVP будет только WireGuard
+scripts/build-android-native.sh          # необязательно: без NQX будет только WireGuard
 cd android && ./gradlew :app:assembleDebug
 # APK: android/app/build/outputs/apk/debug/app-debug.apk
 ```

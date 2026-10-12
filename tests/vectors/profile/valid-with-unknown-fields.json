@@ -1,5 +1,4 @@
 {
-  "avp_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
   "device_id": "4f8e2a8e-0d3c-4bd3-9a51-1f0c3e9c2b10",
   "device_name": "Телефон Ани",
   "dns": [
@@ -10,23 +9,17 @@
     "x": 1
   },
   "issued_at": 1760000000,
+  "nqx_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
   "policy": {
     "allow_experimental": true,
     "allowed_transports": [
       "wireguard",
-      "avp-quic"
+      "nqx-quic"
     ]
   },
-  "provider": "AetherVPN",
+  "provider": "Nyqorix VPN",
   "servers": [
     {
-      "avp": {
-        "pins": [
-          "abababababababababababababababababababababababababababababababab"
-        ],
-        "quic_port": 8443,
-        "tls_port": 8443
-      },
       "country": "DE",
       "egress_ips": [
         "203.0.113.10"
@@ -35,6 +28,13 @@
       "host": "203.0.113.10",
       "id": "fra-1",
       "name": "Frankfurt",
+      "nqx": {
+        "pins": [
+          "abababababababababababababababababababababababababababababababab"
+        ],
+        "quic_port": 8443,
+        "tls_port": 8443
+      },
       "wg": {
         "alt_ports": [
           4500
@@ -48,10 +48,10 @@
       }
     },
     {
-      "avp": null,
       "host": "vpn2.example.net",
       "id": "ams-1",
       "name": "Amsterdam",
+      "nqx": null,
       "wg": {
         "ipv4": "10.66.0.5/32",
         "ipv6": null,

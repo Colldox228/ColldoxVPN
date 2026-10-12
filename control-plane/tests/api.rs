@@ -3,18 +3,18 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use aether_common::api::{NodeHealth, NodeReport, NodeState, ServerInfo};
-use aether_common::Profile;
-use aether_control::client::AdminClient;
-use aether_control::config::Config;
-use aether_control::http::{admin_router, node_router, App};
-use aether_control::service::Service;
-use aether_control::store::SqliteStore;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{Method, Request, StatusCode};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
+use nyqorix_common::api::{NodeHealth, NodeReport, NodeState, ServerInfo};
+use nyqorix_common::Profile;
+use nyqorix_control::client::AdminClient;
+use nyqorix_control::config::Config;
+use nyqorix_control::http::{admin_router, node_router, App};
+use nyqorix_control::service::Service;
+use nyqorix_control::store::SqliteStore;
 use serde_json::json;
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -61,20 +61,20 @@ async fn node_call(
 fn info() -> ServerInfo {
     ServerInfo {
         wg_port: Some(51820),
-        wg_public_key: Some(aether_common::keys::wg_public_key(
-            &aether_common::keys::wg_generate_private(),
+        wg_public_key: Some(nyqorix_common::keys::wg_public_key(
+            &nyqorix_common::keys::wg_generate_private(),
         )),
         wg_alt_ports: vec![],
         wg_ipv4: Some("10.66.0.0/16".parse().unwrap()),
         wg_ipv6: Some("fd42:a37b:91c0:1::/64".parse().unwrap()),
         wg_mtu: Some(1420),
-        avp_quic_port: Some(8443),
-        avp_tls_port: Some(8443),
-        avp_pins: vec!["ab".repeat(32)],
+        nqx_quic_port: Some(8443),
+        nqx_tls_port: Some(8443),
+        nqx_pins: vec!["ab".repeat(32)],
         public_ips: vec!["203.0.113.10".parse().unwrap()],
         node_version: "test".into(),
-        avp_revision_min: 1,
-        avp_revision_max: 1,
+        nqx_revision_min: 1,
+        nqx_revision_max: 1,
     }
 }
 
@@ -168,7 +168,7 @@ async fn full_admin_and_node_flow() {
         s0.wg.as_ref().unwrap().ipv6.unwrap().to_string(),
         "fd42:a37b:91c0:1::2/128"
     );
-    assert_eq!(s0.avp.as_ref().unwrap().pins, vec!["ab".repeat(32)]);
+    assert_eq!(s0.nqx.as_ref().unwrap().pins, vec!["ab".repeat(32)]);
     assert!(
         !profile.policy.allow_experimental,
         "experimental is off by default"
@@ -189,12 +189,12 @@ async fn full_admin_and_node_flow() {
     let state: NodeState = serde_json::from_slice(&body).unwrap();
     assert_eq!(state.devices.len(), 1);
     assert_eq!(state.devices[0].wg_preshared_key, profile.wg_preshared_key);
-    let pin = avp_transport::Identity::from_seed(profile.avp_key_seed.expose(), "x")
+    let pin = nqx_transport::Identity::from_seed(profile.nqx_key_seed.expose(), "x")
         .unwrap()
         .pin()
         .to_hex();
     assert_eq!(
-        state.devices[0].avp_pin, pin,
+        state.devices[0].nqx_pin, pin,
         "node pin matches the profile key"
     );
     let (s, _) = node_call(
@@ -251,7 +251,7 @@ async fn full_admin_and_node_flow() {
     assert!(re["device"]["revoked_at"].is_null());
 
     // Settings flow into new profiles.
-    c.call(Method::PUT, "/admin/v1/settings", Some(json!({"dns": ["9.9.9.9"], "allow_experimental": true, "allowed_transports": ["wireguard", "avp-quic"]}))).await.unwrap();
+    c.call(Method::PUT, "/admin/v1/settings", Some(json!({"dns": ["9.9.9.9"], "allow_experimental": true, "allowed_transports": ["wireguard", "nqx-quic"]}))).await.unwrap();
     let p3 = Profile::parse_any(
         c.call(
             Method::POST,

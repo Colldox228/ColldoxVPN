@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use aether_common::{Key32, Secret32};
 use anyhow::{bail, Context, Result};
+use nyqorix_common::{Key32, Secret32};
 use tracing::{debug, info};
 
 use crate::config::{Config, InterfaceMode};

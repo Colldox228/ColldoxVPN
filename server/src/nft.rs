@@ -1,7 +1,7 @@
-//! Firewall/NAT rules in a dedicated nftables table `inet aethervpn`.
+//! Firewall/NAT rules in a dedicated nftables table `inet nyqorix`.
 //!
 //! The node never touches other tables. The table is replaced atomically and
-//! removed with `aether-node teardown`. Note: in nftables a packet dropped by
+//! removed with `nyqorix-node teardown`. Note: in nftables a packet dropped by
 //! *any* base chain is dropped, so a restrictive policy in another firewall
 //! (ufw, firewalld) still applies; the installer detects and reports this.
 
@@ -13,7 +13,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::config::Config;
 
-pub const TABLE: &str = "aethervpn";
+pub const TABLE: &str = "nyqorix";
 
 fn set<T: ToString>(items: &[T]) -> String {
     let v: Vec<String> = items.iter().map(|i| i.to_string()).collect();
@@ -36,14 +36,14 @@ pub fn ruleset(cfg: &Config, egress: &str) -> String {
         udp_ports.push(cfg.wireguard.listen_port);
         udp_ports.extend(cfg.wireguard.alt_ports.iter().copied());
     }
-    if cfg.avp.enabled {
-        tunnels.push(format!("\"{}\"", cfg.avp.interface));
-        v4_nets.push(cfg.avp.ipv4.trunc().to_string());
-        if let Some(n) = cfg.avp.ipv6 {
+    if cfg.nqx.enabled {
+        tunnels.push(format!("\"{}\"", cfg.nqx.interface));
+        v4_nets.push(cfg.nqx.ipv4.trunc().to_string());
+        if let Some(n) = cfg.nqx.ipv6 {
             v6_nets.push(n.trunc().to_string());
         }
-        udp_ports.push(cfg.avp.listen.port());
-        if let Some(t) = cfg.avp.tcp_listen {
+        udp_ports.push(cfg.nqx.listen.port());
+        if let Some(t) = cfg.nqx.tcp_listen {
             tcp_ports.push(t.port());
         }
     }
@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn ruleset_contains_expected_rules() {
-        let c = cfg("[wireguard]\nipv6 = \"fd42:a37b:91c0:1::/64\"\nalt_ports = [4500]\n[avp]\ntcp_listen = \"[::]:8443\"\n");
+        let c = cfg("[wireguard]\nipv6 = \"fd42:a37b:91c0:1::/64\"\nalt_ports = [4500]\n[nqx]\ntcp_listen = \"[::]:8443\"\n");
         let r = ruleset(&c, "eth0");
         assert!(r.contains("udp dport { 4500, 8443, 51820 } accept"), "{r}");
         assert!(r.contains("tcp dport { 8443 } accept"));
@@ -282,7 +282,7 @@ mod tests {
             "IPv6 rejected without egress"
         );
         assert!(!r.contains("ip6 saddr"), "no NAT66 without IPv6 egress");
-        assert!(r.contains("iifname { \"wg0\", \"avp0\" } oifname { \"wg0\", \"avp0\" } drop"));
+        assert!(r.contains("iifname { \"wg0\", \"nqx0\" } oifname { \"wg0\", \"nqx0\" } drop"));
         assert!(r.contains("redirect to :51820"));
         assert!(r.contains("maxseg size set rt mtu"));
     }

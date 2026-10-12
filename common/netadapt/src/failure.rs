@@ -83,7 +83,7 @@ impl FailureKind {
     }
 
     /// Maps the stable identifiers produced by transports (`ConnectError::kind`,
-    /// AVP error-code names, WireGuard supervisor events) to a kind.
+    /// NQX error-code names, WireGuard supervisor events) to a kind.
     pub fn from_identifier(id: &str) -> FailureKind {
         use FailureKind::*;
         match id {

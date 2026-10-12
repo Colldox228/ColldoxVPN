@@ -6,14 +6,14 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use aether_common::keys::{wg_generate_private, wg_public_key};
-use aether_common::{Key32, Secret32};
 use anyhow::{bail, Context, Result};
+use nyqorix_common::keys::{wg_generate_private, wg_public_key};
+use nyqorix_common::{Key32, Secret32};
 
 pub struct NodeKeys {
     pub wg_private: Secret32,
     pub wg_private_path: PathBuf,
-    pub avp_seed: Secret32,
+    pub nqx_seed: Secret32,
 }
 
 impl NodeKeys {
@@ -57,17 +57,17 @@ pub fn load(dir: &Path, create: bool) -> Result<NodeKeys> {
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     let wg_path = dir.join("wg.key");
-    let avp_path = dir.join("avp.key");
+    let nqx_path = dir.join("nqx.key");
     if create && !wg_path.exists() {
         write_new_secret(&wg_path, &wg_generate_private())?;
     }
-    if create && !avp_path.exists() {
-        write_new_secret(&avp_path, &Secret32::random())?;
+    if create && !nqx_path.exists() {
+        write_new_secret(&nqx_path, &Secret32::random())?;
     }
     Ok(NodeKeys {
         wg_private: read_secret(&wg_path)?,
         wg_private_path: wg_path,
-        avp_seed: read_secret(&avp_path)?,
+        nqx_seed: read_secret(&nqx_path)?,
     })
 }
 
@@ -90,7 +90,7 @@ mod tests {
                 & 0o777,
             0o600
         );
-        fs::set_permissions(kd.join("avp.key"), fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(kd.join("nqx.key"), fs::Permissions::from_mode(0o644)).unwrap();
         assert!(load(&kd, false).is_err(), "world-readable key is refused");
     }
 }

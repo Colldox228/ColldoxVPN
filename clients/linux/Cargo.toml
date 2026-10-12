@@ -1,6 +1,6 @@
 [package]
-name = "aether-client"
-description = "AetherVPN Linux client: AVP tunnel, diagnostics, WireGuard config export."
+name = "nyqorix-client"
+description = "Nyqorix VPN Linux client: NQX tunnel, diagnostics, WireGuard config export."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,10 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-avp-proto.workspace = true
-avp-transport = { workspace = true, features = ["tun"] }
-aether-common.workspace = true
-aether-netadapt.workspace = true
+nqx-proto.workspace = true
+nqx-transport = { workspace = true, features = ["tun"] }
+nyqorix-common.workspace = true
+nyqorix-netadapt.workspace = true
 tokio.workspace = true
 clap.workspace = true
 anyhow.workspace = true

@@ -1,4 +1,4 @@
-//! Multi-client load generator: N real AVP sessions (one per device profile),
+//! Multi-client load generator: N real NQX sessions (one per device profile),
 //! each sending ICMP echo requests through the tunnel to a host behind the
 //! server's NAT, measuring per-session RTT and loss. No TUN devices needed.
 
@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use aether_common::Profile;
-use avp_transport::packet_io::mem;
-use avp_transport::{Binding, ClientSettings, Identity, KeyPin};
+use nqx_transport::packet_io::mem;
+use nqx_transport::{Binding, ClientSettings, Identity, KeyPin};
+use nyqorix_common::Profile;
 use serde::Serialize;
 
 fn icmp_echo(src: Ipv4Addr, dst: Ipv4Addr, id: u16, seq: u16, size: usize) -> Vec<u8> {
@@ -20,14 +20,14 @@ fn icmp_echo(src: Ipv4Addr, dst: Ipv4Addr, id: u16, seq: u16, size: usize) -> Ve
     p[2..4].copy_from_slice(&(total as u16).to_be_bytes());
     p.extend_from_slice(&src.octets());
     p.extend_from_slice(&dst.octets());
-    let cs = avp_proto::ip::checksum(&[&p[..20]]);
+    let cs = nqx_proto::ip::checksum(&[&p[..20]]);
     p[10..12].copy_from_slice(&cs.to_be_bytes());
     let start = p.len();
     p.extend_from_slice(&[8, 0, 0, 0]);
     p.extend_from_slice(&id.to_be_bytes());
     p.extend_from_slice(&seq.to_be_bytes());
     p.resize(total, 0x5a);
-    let cs = avp_proto::ip::checksum(&[&p[start..]]);
+    let cs = nqx_proto::ip::checksum(&[&p[start..]]);
     p[start + 2..start + 4].copy_from_slice(&cs.to_be_bytes());
     p
 }
@@ -85,22 +85,22 @@ pub async fn run(
         let text = std::fs::read_to_string(path)?;
         let p = Profile::parse_any(&text)?;
         let s = &p.servers[0];
-        let avp = s
-            .avp
+        let nqx = s
+            .nqx
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("profile without AVP"))?;
+            .ok_or_else(|| anyhow::anyhow!("profile without NQX"))?;
         let port = match binding {
-            Binding::Quic => avp.quic_port,
-            Binding::Tls => avp.tls_port,
+            Binding::Quic => nqx.quic_port,
+            Binding::Tls => nqx.tls_port,
         }
         .ok_or_else(|| anyhow::anyhow!("no port for binding"))?;
         let addr = server.unwrap_or(SocketAddr::new(s.host.parse::<IpAddr>()?, port));
-        let pins: Vec<KeyPin> = avp
+        let pins: Vec<KeyPin> = nqx
             .pins
             .iter()
             .filter_map(|h| KeyPin::from_hex(h))
             .collect();
-        let seed = *p.avp_key_seed.expose();
+        let seed = *p.nqx_key_seed.expose();
         let name = p.device_name.clone();
         tokio::time::sleep(stagger).await;
         tasks.push(tokio::spawn(async move {
@@ -108,7 +108,7 @@ pub async fn run(
                 device: name,
                 ..Default::default()
             };
-            let id = Identity::from_seed(&seed, "aether-device").expect("seed");
+            let id = Identity::from_seed(&seed, "nyqorix-device").expect("seed");
             let mut cs = ClientSettings::new(addr, pins);
             cs.want_ipv6 = false;
             cs.connect_timeout = Duration::from_secs(10);
@@ -116,7 +116,7 @@ pub async fn run(
             // Like the apps: a freshly issued profile may not be on the node yet.
             let mut attempt = 0;
             let sess = loop {
-                match avp_transport::connect_any(binding, &cs, &id, None).await {
+                match nqx_transport::connect_any(binding, &cs, &id, None).await {
                     Ok(s) => break s,
                     Err(e) if e.kind() == "AUTH_FAILED" && attempt < 4 => {
                         attempt += 1;

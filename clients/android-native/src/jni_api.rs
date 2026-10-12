@@ -1,4 +1,4 @@
-//! JNI exports for `org.aethervpn.app.vpn.NativeAvp` (see AvpBackend.kt).
+//! JNI exports for `com.nyqorix.app.vpn.NativeNqx` (see NqxBackend.kt).
 //! Handles are positive integers; 0 or negative means "no tunnel".
 
 use std::collections::HashMap;
@@ -51,7 +51,7 @@ fn to_jstring(env: &mut JNIEnv, s: &str) -> jstring {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_start<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_start<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     config: JString<'l>,
@@ -70,7 +70,7 @@ pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_start<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_status<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_status<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -83,7 +83,7 @@ pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_status<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_attachTun<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_attachTun<'l>(
     _env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -101,7 +101,7 @@ pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_attachTun<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_rebind<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_rebind<'l>(
     _env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -113,7 +113,7 @@ pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_rebind<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_stop<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_stop<'l>(
     _env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -125,7 +125,7 @@ pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_stop<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_aethervpn_app_vpn_NativeAvp_probe<'l>(
+pub extern "system" fn Java_com_nyqorix_app_vpn_NativeNqx_probe<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     config: JString<'l>,

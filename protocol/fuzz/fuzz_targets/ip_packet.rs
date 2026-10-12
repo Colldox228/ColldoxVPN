@@ -1,10 +1,10 @@
 //! IP header parsing and ICMP Packet-Too-Big generation on arbitrary packets.
 #![no_main]
-use avp_proto::ip;
 use libfuzzer_sys::fuzz_target;
+use nqx_proto::ip;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = avp_proto::parse_datagram(data);
+    let _ = nqx_proto::parse_datagram(data);
     if let Ok(info) = ip::parse(data) {
         assert_eq!(info.total_len, data.len());
         let from = info.dst;

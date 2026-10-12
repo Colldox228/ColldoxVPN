@@ -1,11 +1,11 @@
-//! AetherVPN node (VPN server engine).
+//! Nyqorix VPN node (VPN server engine).
 //!
 //! ```text
-//! aether-node run       --config /etc/aethervpn/node.toml
-//! aether-node init-keys --config …   # create keys if missing (never overwrites)
-//! aether-node identity  --config … [--json]
-//! aether-node firewall  --config … [--apply|--check]   # print/validate/apply nft rules
-//! aether-node teardown  --config …   # remove interfaces and the nft table
+//! nyqorix-node run       --config /etc/nyqorix/node.toml
+//! nyqorix-node init-keys --config …   # create keys if missing (never overwrites)
+//! nyqorix-node identity  --config … [--json]
+//! nyqorix-node firewall  --config … [--apply|--check]   # print/validate/apply nft rules
+//! nyqorix-node teardown  --config …   # remove interfaces and the nft table
 //! ```
 
 mod config;
@@ -22,25 +22,25 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use aether_common::api::{NodeHealth, NodeReport, ServerInfo, SessionReport};
-use aether_common::tun::TunConfig;
 use anyhow::{Context, Result};
-use avp_proto::ErrorCode;
-use avp_transport::{AvpServer, Identity, QuicParams, ServerSettings};
 use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use clap::{Parser, Subcommand};
+use nqx_proto::ErrorCode;
+use nqx_transport::{Identity, NqxServer, QuicParams, ServerSettings};
+use nyqorix_common::api::{NodeHealth, NodeReport, ServerInfo, SessionReport};
+use nyqorix_common::tun::TunConfig;
 use tracing::{error, info, warn};
 
 use crate::config::Config;
 use crate::registry::Registry;
 
 #[derive(Parser)]
-#[command(name = "aether-node", version, about = "AetherVPN server engine")]
+#[command(name = "nyqorix-node", version, about = "Nyqorix VPN server engine")]
 struct Cli {
-    #[arg(long, global = true, default_value = "/etc/aethervpn/node.toml")]
+    #[arg(long, global = true, default_value = "/etc/nyqorix/node.toml")]
     config: PathBuf,
     #[arg(long, global = true)]
     log_json: bool,
@@ -69,7 +69,7 @@ enum Cmd {
 struct Node {
     cfg: Config,
     registry: Arc<Registry>,
-    avp: Option<AvpServer<tun_rs::AsyncDevice>>,
+    nqx: Option<NqxServer<tun_rs::AsyncDevice>>,
     wg: Option<wg::Wg>,
     info: ServerInfo,
     started: Instant,
@@ -79,7 +79,7 @@ struct Node {
     wg_peers_applied: AtomicU64,
 }
 
-fn server_info(cfg: &Config, keys: &keys::NodeKeys, avp_pin: Option<String>) -> ServerInfo {
+fn server_info(cfg: &Config, keys: &keys::NodeKeys, nqx_pin: Option<String>) -> ServerInfo {
     ServerInfo {
         wg_port: cfg.wireguard.enabled.then_some(cfg.wireguard.listen_port),
         wg_public_key: cfg.wireguard.enabled.then(|| keys.wg_public()),
@@ -87,22 +87,22 @@ fn server_info(cfg: &Config, keys: &keys::NodeKeys, avp_pin: Option<String>) -> 
         wg_ipv4: cfg.wireguard.enabled.then_some(cfg.wireguard.ipv4),
         wg_ipv6: cfg.wireguard.ipv6.filter(|_| cfg.wireguard.enabled),
         wg_mtu: cfg.wireguard.enabled.then_some(cfg.wireguard.mtu),
-        avp_quic_port: cfg.avp.enabled.then_some(cfg.avp.listen.port()),
-        avp_tls_port: cfg
-            .avp
+        nqx_quic_port: cfg.nqx.enabled.then_some(cfg.nqx.listen.port()),
+        nqx_tls_port: cfg
+            .nqx
             .tcp_listen
-            .filter(|_| cfg.avp.enabled)
+            .filter(|_| cfg.nqx.enabled)
             .map(|a| a.port()),
-        avp_pins: avp_pin.into_iter().collect(),
+        nqx_pins: nqx_pin.into_iter().collect(),
         public_ips: cfg.network.public_ips.clone(),
         node_version: env!("CARGO_PKG_VERSION").into(),
-        avp_revision_min: avp_proto::consts::REVISION_MIN,
-        avp_revision_max: avp_proto::consts::REVISION_MAX,
+        nqx_revision_min: nqx_proto::consts::REVISION_MIN,
+        nqx_revision_max: nqx_proto::consts::REVISION_MAX,
     }
 }
 
 impl Node {
-    /// Applies the registry's current state to WireGuard and AVP.
+    /// Applies the registry's current state to WireGuard and NQX.
     fn apply_state(&self, lost_access: &[String]) {
         if let Some(wg) = &self.wg {
             let peers = self
@@ -119,14 +119,14 @@ impl Node {
                 Err(e) => error!(error = %e, "applying WireGuard peers failed"),
             }
         }
-        if let Some(avp) = &self.avp {
+        if let Some(nqx) = &self.nqx {
             for id in lost_access {
-                if avp.kick_device(
+                if nqx.kick_device(
                     id,
                     ErrorCode::DeviceRevoked,
                     "access for this device was revoked",
                 ) {
-                    info!(device = %id, "closed AVP session of revoked device");
+                    info!(device = %id, "closed NQX session of revoked device");
                 }
             }
         }
@@ -163,8 +163,8 @@ impl Node {
                 }
             }
         }
-        if let Some(avp) = &self.avp {
-            for s in avp.sessions() {
+        if let Some(nqx) = &self.nqx {
+            for s in nqx.sessions() {
                 sessions.push(SessionReport {
                     device_id: s.device_id,
                     transport: s.transport.into(),
@@ -196,7 +196,7 @@ impl Node {
                         "interface missing".into()
                     }
                 }),
-                avp: self.avp.as_ref().map(|_| "ok".into()),
+                nqx: self.nqx.as_ref().map(|_| "ok".into()),
                 firewall: Some(if self.cfg.firewall.manage {
                     "managed".into()
                 } else {
@@ -272,21 +272,21 @@ async fn metrics_handler(State(node): State<Arc<Node>>) -> impl IntoResponse {
             "# HELP {name} {help}\n# TYPE {name} {kind}\n{name} {v}\n"
         ));
     };
-    put("aether_up", "Node is running", "gauge", 1);
+    put("nyqorix_up", "Node is running", "gauge", 1);
     put(
-        "aether_uptime_seconds",
+        "nyqorix_uptime_seconds",
         "Seconds since start",
         "counter",
         node.started.elapsed().as_secs(),
     );
     put(
-        "aether_state_revision",
+        "nyqorix_state_revision",
         "Applied desired-state revision",
         "gauge",
         node.registry.revision(),
     );
     put(
-        "aether_control_sync_failures",
+        "nyqorix_control_sync_failures",
         "Consecutive control plane sync failures",
         "gauge",
         node.sync_failures.load(Ordering::Relaxed),
@@ -298,100 +298,100 @@ async fn metrics_handler(State(node): State<Arc<Node>>) -> impl IntoResponse {
         .map(|t| t.elapsed().as_secs())
         .unwrap_or(u64::MAX);
     put(
-        "aether_control_last_sync_age_seconds",
+        "nyqorix_control_last_sync_age_seconds",
         "Seconds since last successful sync",
         "gauge",
         age.min(1 << 40),
     );
     put(
-        "aether_wg_peers",
+        "nyqorix_wg_peers",
         "Configured WireGuard peers",
         "gauge",
         node.wg_peers_applied.load(Ordering::Relaxed),
     );
-    if let Some(avp) = &node.avp {
-        let x = avp.metrics();
+    if let Some(nqx) = &node.nqx {
+        let x = nqx.metrics();
         let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
         put(
-            "aether_avp_sessions",
-            "Active AVP sessions",
+            "nyqorix_nqx_sessions",
+            "Active NQX sessions",
             "gauge",
-            avp.session_count() as u64,
+            nqx.session_count() as u64,
         );
         put(
-            "aether_avp_handshakes_ok_total",
-            "Successful AVP handshakes",
+            "nyqorix_nqx_handshakes_ok_total",
+            "Successful NQX handshakes",
             "counter",
             l(&x.handshakes_ok),
         );
         put(
-            "aether_avp_handshakes_failed_total",
-            "Failed AVP handshakes",
+            "nyqorix_nqx_handshakes_failed_total",
+            "Failed NQX handshakes",
             "counter",
             l(&x.handshakes_failed),
         );
         put(
-            "aether_avp_auth_unknown_total",
+            "nyqorix_nqx_auth_unknown_total",
             "Handshakes with unknown device keys",
             "counter",
             l(&x.auth_unknown),
         );
         put(
-            "aether_avp_auth_revoked_total",
+            "nyqorix_nqx_auth_revoked_total",
             "Handshakes from revoked devices",
             "counter",
             l(&x.auth_revoked),
         );
         put(
-            "aether_avp_refused_rate_limit_total",
+            "nyqorix_nqx_refused_rate_limit_total",
             "Connections refused by rate limiting",
             "counter",
             l(&x.refused_rate_limit),
         );
         put(
-            "aether_avp_retries_total",
+            "nyqorix_nqx_retries_total",
             "QUIC Retry packets sent",
             "counter",
             l(&x.retries_sent),
         );
         put(
-            "aether_avp_rx_bytes_total",
+            "nyqorix_nqx_rx_bytes_total",
             "Bytes from clients",
             "counter",
             l(&x.rx_bytes),
         );
         put(
-            "aether_avp_tx_bytes_total",
+            "nyqorix_nqx_tx_bytes_total",
             "Bytes to clients",
             "counter",
             l(&x.tx_bytes),
         );
         put(
-            "aether_avp_drop_spoofed_total",
+            "nyqorix_nqx_drop_spoofed_total",
             "Dropped packets with forged source",
             "counter",
             l(&x.drop_spoofed),
         );
         put(
-            "aether_avp_drop_malformed_total",
+            "nyqorix_nqx_drop_malformed_total",
             "Dropped malformed packets",
             "counter",
             l(&x.drop_malformed),
         );
         put(
-            "aether_avp_drop_no_session_total",
+            "nyqorix_nqx_drop_no_session_total",
             "Packets for addresses without a session",
             "counter",
             l(&x.drop_no_session),
         );
         put(
-            "aether_avp_drop_too_big_total",
+            "nyqorix_nqx_drop_too_big_total",
             "Packets above the session MTU",
             "counter",
             l(&x.drop_too_big),
         );
         put(
-            "aether_avp_icmp_ptb_total",
+            "nyqorix_nqx_icmp_ptb_total",
             "ICMP packet-too-big messages generated",
             "counter",
             l(&x.icmp_ptb_sent),
@@ -406,25 +406,25 @@ async fn health_handler(State(node): State<Arc<Node>>) -> impl IntoResponse {
 
 async fn run(mut cfg: Config) -> Result<()> {
     let mut warnings = Vec::new();
-    if !aether_common::ipv6_supported()
-        && (cfg.wireguard.ipv6.is_some() || cfg.avp.ipv6.is_some() || cfg.network.ipv6_egress)
+    if !nyqorix_common::ipv6_supported()
+        && (cfg.wireguard.ipv6.is_some() || cfg.nqx.ipv6.is_some() || cfg.network.ipv6_egress)
     {
         let w = "kernel has IPv6 disabled: tunnels run IPv4-only (clients' IPv6 cannot leak because they get no IPv6 route)";
         warn!("{w}");
         warnings.push(w.to_string());
         cfg.wireguard.ipv6 = None;
-        cfg.avp.ipv6 = None;
+        cfg.nqx.ipv6 = None;
         cfg.network.ipv6_egress = false;
     }
-    if !aether_common::ipv6_supported() {
+    if !nyqorix_common::ipv6_supported() {
         // `[::]:port` (dual stack) cannot be bound without IPv6: listen on
         // all IPv4 addresses instead of failing to start.
-        cfg.avp.listen = config::ipv4_fallback(cfg.avp.listen)?;
-        cfg.avp.tcp_listen = cfg.avp.tcp_listen.map(config::ipv4_fallback).transpose()?;
+        cfg.nqx.listen = config::ipv4_fallback(cfg.nqx.listen)?;
+        cfg.nqx.tcp_listen = cfg.nqx.tcp_listen.map(config::ipv4_fallback).transpose()?;
     }
     let keys = keys::load(&cfg.key_dir, false)
-        .context("loading node keys (run `aether-node init-keys` first)")?;
-    let identity = Identity::from_seed(keys.avp_seed.expose(), "aethervpn-node")?;
+        .context("loading node keys (run `nyqorix-node init-keys` first)")?;
+    let identity = Identity::from_seed(keys.nqx_seed.expose(), "nyqorix-node")?;
     let egress = if cfg.network.egress_interface.is_empty() {
         nft::detect_egress()
             .context("cannot detect egress interface; set network.egress_interface")?
@@ -437,7 +437,7 @@ async fn run(mut cfg: Config) -> Result<()> {
     }
     warnings.extend(fwd);
 
-    let registry = Arc::new(Registry::new(cfg.avp.ipv4, cfg.avp.ipv6));
+    let registry = Arc::new(Registry::new(cfg.nqx.ipv4, cfg.nqx.ipv6));
     // Restore the last known state before anything accepts connections.
     if let Some(cached) = sync::load_cache(&cfg.state_dir) {
         if cached.server_id == cfg.server_id {
@@ -461,41 +461,41 @@ async fn run(mut cfg: Config) -> Result<()> {
         None
     };
 
-    let avp = if cfg.avp.enabled {
-        let tun = aether_common::tun::create(&TunConfig {
-            name: cfg.avp.interface.clone(),
-            mtu: cfg.avp.max_mtu,
-            ipv4: Some((cfg.avp_gateway_v4(), cfg.avp.ipv4.prefix_len())),
+    let nqx = if cfg.nqx.enabled {
+        let tun = nyqorix_common::tun::create(&TunConfig {
+            name: cfg.nqx.interface.clone(),
+            mtu: cfg.nqx.max_mtu,
+            ipv4: Some((cfg.nqx_gateway_v4(), cfg.nqx.ipv4.prefix_len())),
             ipv6: cfg
-                .avp_gateway_v6()
-                .zip(cfg.avp.ipv6.map(|n| n.prefix_len())),
+                .nqx_gateway_v6()
+                .zip(cfg.nqx.ipv6.map(|n| n.prefix_len())),
         })
-        .context("creating AVP TUN interface")?;
+        .context("creating NQX TUN interface")?;
         let settings = ServerSettings {
-            listen: cfg.avp.listen,
-            tcp_listen: cfg.avp.tcp_listen,
-            max_mtu: cfg.avp.max_mtu,
-            ipv4_prefix_len: cfg.avp.ipv4.prefix_len(),
-            ipv6_prefix_len: cfg.avp.ipv6.map(|n| n.prefix_len()).unwrap_or(64),
-            gateway_v4: Some(cfg.avp_gateway_v4()),
-            gateway_v6: cfg.avp_gateway_v6(),
+            listen: cfg.nqx.listen,
+            tcp_listen: cfg.nqx.tcp_listen,
+            max_mtu: cfg.nqx.max_mtu,
+            ipv4_prefix_len: cfg.nqx.ipv4.prefix_len(),
+            ipv6_prefix_len: cfg.nqx.ipv6.map(|n| n.prefix_len()).unwrap_or(64),
+            gateway_v4: Some(cfg.nqx_gateway_v4()),
+            gateway_v6: cfg.nqx_gateway_v6(),
             dns: cfg.network.dns.clone(),
             egress_ips: cfg.network.public_ips.clone(),
-            max_sessions: cfg.avp.max_sessions,
-            handshake_burst: cfg.avp.handshake_burst,
-            handshakes_per_minute: cfg.avp.handshakes_per_minute,
+            max_sessions: cfg.nqx.max_sessions,
+            handshake_burst: cfg.nqx.handshake_burst,
+            handshakes_per_minute: cfg.nqx.handshakes_per_minute,
             quic: QuicParams {
-                congestion: cfg.avp.congestion.parse().map_err(anyhow::Error::msg)?,
-                keepalive: Duration::from_secs(cfg.avp.keepalive_s),
-                idle_timeout: Duration::from_secs(cfg.avp.idle_timeout_s),
+                congestion: cfg.nqx.congestion.parse().map_err(anyhow::Error::msg)?,
+                keepalive: Duration::from_secs(cfg.nqx.keepalive_s),
+                idle_timeout: Duration::from_secs(cfg.nqx.idle_timeout_s),
                 ..Default::default()
             },
-            software: format!("aether-node/{}", env!("CARGO_PKG_VERSION")),
+            software: format!("nyqorix-node/{}", env!("CARGO_PKG_VERSION")),
             ..Default::default()
         };
         Some(
-            AvpServer::bind(settings, &identity, registry.clone(), Arc::new(tun))
-                .context("starting AVP server")?,
+            NqxServer::bind(settings, &identity, registry.clone(), Arc::new(tun))
+                .context("starting NQX server")?,
         )
     } else {
         None
@@ -510,11 +510,11 @@ async fn run(mut cfg: Config) -> Result<()> {
         );
     }
 
-    let info = server_info(&cfg, &keys, avp.as_ref().map(|_| identity.pin().to_hex()));
+    let info = server_info(&cfg, &keys, nqx.as_ref().map(|_| identity.pin().to_hex()));
     let node = Arc::new(Node {
         cfg: cfg.clone(),
         registry,
-        avp,
+        nqx,
         wg,
         info,
         started: Instant::now(),
@@ -525,17 +525,17 @@ async fn run(mut cfg: Config) -> Result<()> {
     });
     node.apply_state(&[]);
 
-    if let Some(avp) = node.avp.clone() {
-        tokio::spawn(async move { avp.run().await });
+    if let Some(nqx) = node.nqx.clone() {
+        tokio::spawn(async move { nqx.run().await });
     }
     let mut gateways: Vec<IpAddr> = Vec::new();
     if cfg.wireguard.enabled {
         gateways.push(cfg.wg_gateway_v4().into());
         gateways.extend(cfg.wg_gateway_v6().map(IpAddr::from));
     }
-    if cfg.avp.enabled {
-        gateways.push(cfg.avp_gateway_v4().into());
-        gateways.extend(cfg.avp_gateway_v6().map(IpAddr::from));
+    if cfg.nqx.enabled {
+        gateways.push(cfg.nqx_gateway_v4().into());
+        gateways.extend(cfg.nqx_gateway_v6().map(IpAddr::from));
     }
     for gw in gateways {
         if cfg.services.echo_port != 0 {
@@ -569,9 +569,9 @@ async fn run(mut cfg: Config) -> Result<()> {
 
     shutdown_signal().await;
     info!("shutting down");
-    if let Some(avp) = &node.avp {
+    if let Some(nqx) = &node.nqx {
         // Clients are told to come back; WireGuard keeps running in the kernel.
-        avp.shutdown(Duration::from_secs(5)).await;
+        nqx.shutdown(Duration::from_secs(5)).await;
     }
     Ok(())
 }
@@ -597,7 +597,7 @@ async fn shutdown_signal() {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    aether_common::logging::init("info", cli.log_json);
+    nyqorix_common::logging::init("info", cli.log_json);
     let cfg = Config::load(&cli.config)?;
     match cli.cmd {
         Cmd::CheckConfig => {
@@ -605,14 +605,14 @@ fn main() -> Result<()> {
         }
         Cmd::InitKeys => {
             let k = keys::load(&cfg.key_dir, true)?;
-            let id = Identity::from_seed(k.avp_seed.expose(), "aethervpn-node")?;
+            let id = Identity::from_seed(k.nqx_seed.expose(), "nyqorix-node")?;
             println!("keys ready in {}", cfg.key_dir.display());
             println!("wireguard public key: {}", k.wg_public());
-            println!("avp key pin:          {}", id.pin());
+            println!("nqx key pin:          {}", id.pin());
         }
         Cmd::Identity { json } => {
             let k = keys::load(&cfg.key_dir, false)?;
-            let id = Identity::from_seed(k.avp_seed.expose(), "aethervpn-node")?;
+            let id = Identity::from_seed(k.nqx_seed.expose(), "nyqorix-node")?;
             let info = server_info(&cfg, &k, Some(id.pin().to_hex()));
             if json {
                 println!("{}", serde_json::to_string_pretty(&info)?);
@@ -624,9 +624,9 @@ fn main() -> Result<()> {
                     info.wg_public_key.map(|k| k.to_base64())
                 );
                 println!(
-                    "avp:            quic {:?}, tls {:?}, pin {}",
-                    info.avp_quic_port,
-                    info.avp_tls_port,
+                    "nqx:            quic {:?}, tls {:?}, pin {}",
+                    info.nqx_quic_port,
+                    info.nqx_tls_port,
                     id.pin()
                 );
             }
@@ -649,7 +649,7 @@ fn main() -> Result<()> {
         }
         Cmd::Teardown => {
             let _ = nft::remove();
-            for i in [&cfg.avp.interface, &cfg.wireguard.interface] {
+            for i in [&cfg.nqx.interface, &cfg.wireguard.interface] {
                 let _ = wg::run("ip", &["link", "del", "dev", i]);
             }
             println!("removed nft table and interfaces");

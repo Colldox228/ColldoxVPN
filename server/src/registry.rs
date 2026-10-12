@@ -1,13 +1,13 @@
 //! Device registry: the node's view of the desired state, used to authorise
-//! AVP sessions and to build the WireGuard peer list.
+//! NQX sessions and to build the WireGuard peer list.
 
 use std::collections::HashMap;
 use std::sync::RwLock;
 
-use aether_common::addr::{v4_host, v6_host};
-use aether_common::api::{NodeDevice, NodeState};
-use avp_transport::{AuthDecision, DeviceGrant, DeviceRegistry, KeyPin};
 use ipnet::{Ipv4Net, Ipv6Net};
+use nqx_transport::{AuthDecision, DeviceGrant, DeviceRegistry, KeyPin};
+use nyqorix_common::addr::{v4_host, v6_host};
+use nyqorix_common::api::{NodeDevice, NodeState};
 
 use crate::wg::PeerSpec;
 
@@ -18,8 +18,8 @@ struct Inner {
 
 pub struct Registry {
     inner: RwLock<Inner>,
-    avp_v4: Ipv4Net,
-    avp_v6: Option<Ipv6Net>,
+    nqx_v4: Ipv4Net,
+    nqx_v6: Option<Ipv6Net>,
 }
 
 /// What changed between two states (for closing sessions).
@@ -32,7 +32,7 @@ pub struct Changes {
 }
 
 impl Registry {
-    pub fn new(avp_v4: Ipv4Net, avp_v6: Option<Ipv6Net>) -> Self {
+    pub fn new(nqx_v4: Ipv4Net, nqx_v6: Option<Ipv6Net>) -> Self {
         Self {
             inner: RwLock::new(Inner {
                 state: NodeState {
@@ -42,8 +42,8 @@ impl Registry {
                 },
                 by_pin: HashMap::new(),
             }),
-            avp_v4,
-            avp_v6,
+            nqx_v4,
+            nqx_v6,
         }
     }
 
@@ -78,7 +78,7 @@ impl Registry {
             .devices
             .iter()
             .enumerate()
-            .filter_map(|(i, d)| KeyPin::from_hex(&d.avp_pin).map(|p| (p, i)))
+            .filter_map(|(i, d)| KeyPin::from_hex(&d.nqx_pin).map(|p| (p, i)))
             .collect();
         let changes = Changes {
             lost_access,
@@ -139,8 +139,8 @@ impl DeviceRegistry for Registry {
         if d.revoked {
             return AuthDecision::Revoked;
         }
-        let ipv4 = v4_host(self.avp_v4, d.addr_index);
-        let ipv6 = self.avp_v6.and_then(|n| v6_host(n, d.addr_index));
+        let ipv4 = v4_host(self.nqx_v4, d.addr_index);
+        let ipv6 = self.nqx_v6.and_then(|n| v6_host(n, d.addr_index));
         if ipv4.is_none() && ipv6.is_none() {
             return AuthDecision::Unknown;
         }
@@ -155,7 +155,7 @@ impl DeviceRegistry for Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_common::{Key32, Secret32};
+    use nyqorix_common::{Key32, Secret32};
 
     fn dev(id: &str, idx: u32, pin: u8, revoked: bool) -> NodeDevice {
         NodeDevice {
@@ -164,7 +164,7 @@ mod tests {
             addr_index: idx,
             wg_public_key: Key32([idx as u8; 32]),
             wg_preshared_key: Secret32::new([1; 32]),
-            avp_pin: format!("{pin:02x}").repeat(32),
+            nqx_pin: format!("{pin:02x}").repeat(32),
             wg_probe_public_key: Some(Key32([idx as u8 ^ 0xff; 32])),
             revoked,
         }

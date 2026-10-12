@@ -13,147 +13,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aether-android"
-version = "0.1.0"
-dependencies = [
- "avp-proto",
- "avp-transport",
- "base64 0.22.1",
- "jni",
- "libc",
- "rcgen",
- "serde",
- "serde_json",
- "tokio",
- "zeroize",
-]
-
-[[package]]
-name = "aether-client"
-version = "0.1.0"
-dependencies = [
- "aether-common",
- "aether-netadapt",
- "anyhow",
- "avp-proto",
- "avp-transport",
- "boringtun",
- "clap",
- "ipnet",
- "rand 0.9.5",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tun-rs",
-]
-
-[[package]]
-name = "aether-common"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ipnet",
- "proptest",
- "ring",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
- "tun-rs",
- "x25519-dalek",
- "zeroize",
-]
-
-[[package]]
-name = "aether-control"
-version = "0.1.0"
-dependencies = [
- "aether-common",
- "anyhow",
- "avp-proto",
- "avp-transport",
- "axum",
- "bytes",
- "clap",
- "hex",
- "http-body-util",
- "hyper",
- "hyper-util",
- "ipnet",
- "libc",
- "qrcode",
- "ring",
- "rusqlite",
- "serde",
- "serde_json",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tower",
- "tracing",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "aether-labnet"
-version = "0.1.0"
-dependencies = [
- "aether-common",
- "anyhow",
- "avp-proto",
- "avp-transport",
- "clap",
- "libc",
- "rand 0.9.5",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "aether-netadapt"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "aether-node"
-version = "0.1.0"
-dependencies = [
- "aether-common",
- "anyhow",
- "avp-proto",
- "avp-transport",
- "axum",
- "base64 0.22.1",
- "bytes",
- "clap",
- "http-body-util",
- "hyper",
- "hyper-util",
- "ipnet",
- "libc",
- "rand 0.9.5",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tracing",
- "tun-rs",
- "zeroize",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -286,38 +145,6 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
-
-[[package]]
-name = "avp-proto"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "avp-transport"
-version = "0.1.0"
-dependencies = [
- "avp-proto",
- "bytes",
- "quinn",
- "rand 0.9.5",
- "rcgen",
- "ring",
- "rustls",
- "rustls-pki-types",
- "socket2",
- "subtle",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tracing",
- "tracing-subscriber",
- "tun-rs",
- "x509-parser",
- "zeroize",
-]
 
 [[package]]
 name = "axum"
@@ -1483,6 +1310,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "nqx-proto"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "nqx-transport"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "nqx-proto",
+ "quinn",
+ "rand 0.9.5",
+ "rcgen",
+ "ring",
+ "rustls",
+ "rustls-pki-types",
+ "socket2",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "tracing-subscriber",
+ "tun-rs",
+ "x509-parser",
+ "zeroize",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1523,6 +1382,147 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "nyqorix-android"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jni",
+ "libc",
+ "nqx-proto",
+ "nqx-transport",
+ "rcgen",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "nyqorix-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "boringtun",
+ "clap",
+ "ipnet",
+ "nqx-proto",
+ "nqx-transport",
+ "nyqorix-common",
+ "nyqorix-netadapt",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tun-rs",
+]
+
+[[package]]
+name = "nyqorix-common"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ipnet",
+ "proptest",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "tun-rs",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
+name = "nyqorix-control"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bytes",
+ "clap",
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "ipnet",
+ "libc",
+ "nqx-proto",
+ "nqx-transport",
+ "nyqorix-common",
+ "qrcode",
+ "ring",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tower",
+ "tracing",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "nyqorix-labnet"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "libc",
+ "nqx-proto",
+ "nqx-transport",
+ "nyqorix-common",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nyqorix-netadapt"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nyqorix-node"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "clap",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "ipnet",
+ "libc",
+ "nqx-proto",
+ "nqx-transport",
+ "nyqorix-common",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "tun-rs",
+ "zeroize",
 ]
 
 [[package]]

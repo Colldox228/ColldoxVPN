@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Nyqorix VPN backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

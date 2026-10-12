@@ -1,4 +1,4 @@
-//! # aether-netadapt — Network Adaptation
+//! # nyqorix-netadapt — Network Adaptation
 //!
 //! Pure decision logic shared (via test vectors in `tests/vectors/netadapt`)
 //! with the Android implementation in `android/core`:

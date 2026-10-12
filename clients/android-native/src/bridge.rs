@@ -6,11 +6,11 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use avp_proto::Platform;
-use avp_transport::{
+use base64::Engine as _;
+use nqx_proto::Platform;
+use nqx_transport::{
     AnySession, Binding, ClientSettings, ConnectError, Identity, KeyPin, SessionEnd, SocketHook,
 };
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -27,7 +27,7 @@ pub fn runtime() -> &'static Runtime {
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
-            .thread_name("avp")
+            .thread_name("nqx")
             .enable_all()
             .build()
             .expect("tokio runtime")
@@ -109,7 +109,7 @@ impl Config {
                 .try_into()
                 .map_err(|_| ConfigError("identity seed must be 32 bytes".into()))?,
         );
-        let identity = Identity::from_seed(&seed, "aether-device")
+        let identity = Identity::from_seed(&seed, "nyqorix-device")
             .map_err(|e| ConfigError(format!("identity: {e}")))?;
         Ok(Prepared {
             binding,
@@ -183,7 +183,7 @@ fn settings(
 ) -> ClientSettings {
     let mut cs = ClientSettings::new(server, pins);
     cs.platform = Platform::ANDROID;
-    cs.software = concat!("aether-android/", env!("CARGO_PKG_VERSION")).into();
+    cs.software = concat!("nyqorix-android/", env!("CARGO_PKG_VERSION")).into();
     cs.requested_mtu = cfg.mtu;
     cs.want_ipv6 = cfg.want_ipv6;
     cs.socket_hook = Some(SocketHook(protect.clone()));
@@ -228,7 +228,7 @@ fn end_kind(end: &SessionEnd) -> &'static str {
     }
 }
 
-/// One AVP session driven by the app.
+/// One NQX session driven by the app.
 pub struct Tunnel {
     status: Mutex<Status>,
     session: Mutex<Option<AnySession>>,
@@ -267,7 +267,7 @@ impl Tunnel {
             };
             *me.server.lock().unwrap() = Some(server);
             let cs = settings(&cfg, server, p.pins, &me.protect);
-            match avp_transport::connect_any(p.binding, &cs, &p.identity, None).await {
+            match nqx_transport::connect_any(p.binding, &cs, &p.identity, None).await {
                 Ok(sess) => {
                     let h = sess.server_hello();
                     let mut st = Status::new("connected");
@@ -431,12 +431,12 @@ pub fn probe(config_json: &str, protect: Protect) -> ProbeResult {
         let mut cs = settings(&cfg, server, p.pins, &protect);
         cs.probe_only = true;
         cs.connect_timeout = Duration::from_secs(5);
-        let sess = match avp_transport::connect_any(p.binding, &cs, &p.identity, None).await {
+        let sess = match nqx_transport::connect_any(p.binding, &cs, &p.identity, None).await {
             Ok(s) => s,
             Err(e) => return ProbeResult::failed(e.kind(), e.to_string()),
         };
         // The session loop must run for PONGs to be processed.
-        let (tun, _h) = avp_transport::packet_io::mem::pair(1);
+        let (tun, _h) = nqx_transport::packet_io::mem::pair(1);
         let runner = sess.clone();
         let task = tokio::spawn(async move { runner.run(Arc::new(tun)).await });
         let mut rtts = Vec::new();

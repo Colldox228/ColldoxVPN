@@ -1,26 +1,26 @@
-# AetherVPN control plane — /etc/aethervpn/control.toml
+# Nyqorix VPN control plane — /etc/nyqorix/control.toml
 # install.sh creates this file from the template once and never overwrites it.
 # No secrets here: the admin token lives in admin_token_file (mode 0600).
 
-product_name = "AetherVPN"
-database = "/var/lib/aethervpn/control.db"
+product_name = "Nyqorix VPN"
+database = "/var/lib/nyqorix/control.db"
 
-# Admin API (aetherctl). Loopback only: do NOT expose it to the internet.
+# Admin API (nyqctl). Loopback only: do NOT expose it to the internet.
 # For remote administration use SSH: ssh -L 7800:127.0.0.1:7800 user@server
 admin_listen = "127.0.0.1:7800"
 
-# Node API (aether-node pulls its configuration here). Loopback when the
+# Node API (nyqorix-node pulls its configuration here). Loopback when the
 # node runs on the same server. For several servers, expose it only over a
 # private network or a WireGuard management tunnel — never publicly.
 node_listen = "127.0.0.1:7801"
 
-admin_token_file = "/etc/aethervpn/admin.token"
+admin_token_file = "/etc/nyqorix/admin.token"
 max_devices = 10000
 
 [profiles]
 # DNS servers pushed to clients (resolved through the tunnel). 1..4 entries.
 dns = ["1.1.1.1", "9.9.9.9", "2606:4700:4700::1111"]
-# Experimental AVP is off unless the administrator enables it here.
+# Experimental NQX is off unless the administrator enables it here.
 allow_experimental = false
-# Empty = every stable transport; e.g. ["wireguard", "avp-quic", "avp-tls"].
+# Empty = every stable transport; e.g. ["wireguard", "nqx-quic", "nqx-tls"].
 allowed_transports = []

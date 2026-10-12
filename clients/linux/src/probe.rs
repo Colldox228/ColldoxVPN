@@ -1,16 +1,16 @@
 //! Network diagnostics: probes every (server, transport) of a profile and
-//! explains the result (`aether-client probe`).
+//! explains the result (`nyqorix-client probe`).
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use aether_common::{Key32, Profile, Secret32, ServerEntry, TransportKind};
-use aether_netadapt::{
-    diagnose, CandidateKey, Diagnosis, FailureKind, ProbeOutcome, ProbeReport, ProbeResult, Verdict,
-};
-use avp_transport::{Binding, ClientSettings, ConnectError, Identity, KeyPin};
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
+use nqx_transport::{Binding, ClientSettings, ConnectError, Identity, KeyPin};
+use nyqorix_common::{Key32, Profile, Secret32, ServerEntry, TransportKind};
+use nyqorix_netadapt::{
+    diagnose, CandidateKey, Diagnosis, FailureKind, ProbeOutcome, ProbeReport, ProbeResult, Verdict,
+};
 use serde::Serialize;
 use tokio::net::UdpSocket;
 
@@ -106,9 +106,9 @@ pub fn connect_error_kind(e: &ConnectError) -> FailureKind {
     FailureKind::from_identifier(e.kind())
 }
 
-/// Authenticated AVP probe session: handshake + `pings` PINGs.
+/// Authenticated NQX probe session: handshake + `pings` PINGs.
 /// Returns (median RTT ms, loss ratio).
-pub async fn avp_probe(
+pub async fn nqx_probe(
     binding: Binding,
     server: SocketAddr,
     pins: Vec<KeyPin>,
@@ -118,11 +118,11 @@ pub async fn avp_probe(
     let mut cs = ClientSettings::new(server, pins);
     cs.probe_only = true;
     cs.connect_timeout = Duration::from_secs(5);
-    let sess = avp_transport::connect_any(binding, &cs, identity, None)
+    let sess = nqx_transport::connect_any(binding, &cs, identity, None)
         .await
         .map_err(|e| connect_error_kind(&e))?;
     // The data plane must run so control-stream PONGs are processed.
-    let (tun, _h) = avp_transport::packet_io::mem::pair(1);
+    let (tun, _h) = nqx_transport::packet_io::mem::pair(1);
     let runner = sess.clone();
     let task = tokio::spawn(async move { runner.run(std::sync::Arc::new(tun)).await });
     tokio::task::yield_now().await;
@@ -146,7 +146,7 @@ pub async fn avp_probe(
 
 pub fn pins_of(server: &ServerEntry) -> Vec<KeyPin> {
     server
-        .avp
+        .nqx
         .as_ref()
         .map(|a| a.pins.iter().filter_map(|p| KeyPin::from_hex(p)).collect())
         .unwrap_or_default()
@@ -196,7 +196,7 @@ pub struct FullReport {
 
 pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) -> FullReport {
     let identity =
-        Identity::from_seed(profile.avp_key_seed.expose(), "aether-device").expect("valid seed");
+        Identity::from_seed(profile.nqx_key_seed.expose(), "nyqorix-device").expect("valid seed");
     let mut probes = Vec::new();
     let mut dns_failed = Vec::new();
     for server in &profile.servers {
@@ -205,12 +205,12 @@ pub async fn run(profile: &Profile, experimental: bool, assume_network: bool) ->
         if server.wg.is_some() {
             all.push(TransportKind::Wireguard);
         }
-        if let Some(a) = &server.avp {
+        if let Some(a) = &server.nqx {
             if a.quic_port.is_some() {
-                all.push(TransportKind::AvpQuic);
+                all.push(TransportKind::NqxQuic);
             }
             if a.tls_port.is_some() {
-                all.push(TransportKind::AvpTls);
+                all.push(TransportKind::NqxTls);
             }
         }
         for t in all {
@@ -269,25 +269,25 @@ async fn probe_one(
             .await?;
             Ok(rtt.as_secs_f64() * 1000.0)
         }
-        TransportKind::AvpQuic => {
+        TransportKind::NqxQuic => {
             let port = server
-                .avp
+                .nqx
                 .as_ref()
                 .and_then(|a| a.quic_port)
                 .ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, port).await?;
-            avp_probe(Binding::Quic, addr, pins_of(server), identity, 5)
+            nqx_probe(Binding::Quic, addr, pins_of(server), identity, 5)
                 .await
                 .map(|(rtt, _)| rtt)
         }
-        TransportKind::AvpTls => {
+        TransportKind::NqxTls => {
             let port = server
-                .avp
+                .nqx
                 .as_ref()
                 .and_then(|a| a.tls_port)
                 .ok_or(FailureKind::LocalError)?;
             let addr = resolve(&server.host, port).await?;
-            avp_probe(Binding::Tls, addr, pins_of(server), identity, 5)
+            nqx_probe(Binding::Tls, addr, pins_of(server), identity, 5)
                 .await
                 .map(|(rtt, _)| rtt)
         }
@@ -301,7 +301,7 @@ pub fn explain(v: Verdict) -> &'static str {
         Verdict::NoNetwork => "Нет подключения к интернету на этом устройстве. Проверьте Wi-Fi или мобильные данные.",
         Verdict::DnsFailure => "Не удаётся определить адрес сервера (ошибка DNS). Попробуйте другую сеть или укажите сервер по IP.",
         Verdict::PartiallyBlocked => "Часть способов подключения в этой сети недоступна. Можно использовать рекомендованный вариант.",
-        Verdict::UdpBlocked => "Эта сеть, похоже, блокирует UDP. Работает только подключение через TCP (AVP/TLS).",
+        Verdict::UdpBlocked => "Эта сеть, похоже, блокирует UDP. Работает только подключение через TCP (NQX/TLS).",
         Verdict::HandshakeInterrupted => "Соединения обрываются на этапе установления. Вероятно, сеть фильтрует такие подключения.",
         Verdict::ServerUnreachable => "Интернет работает, но сервер не отвечает ни по одному способу. Сервер выключен или недоступен из этой сети.",
         Verdict::PolicyRestricted => "Разрешённые администратором способы подключения в этой сети не работают. Обратитесь к администратору VPN.",

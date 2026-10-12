@@ -1,5 +1,5 @@
 [package]
-name = "aether-netadapt"
+name = "nyqorix-netadapt"
 description = "Network Adaptation: failure classification, reconnect backoff, transport scoring and network diagnosis. Pure logic."
 version.workspace = true
 edition.workspace = true

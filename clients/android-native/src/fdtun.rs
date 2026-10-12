@@ -3,7 +3,7 @@
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
-use avp_transport::PacketIo;
+use nqx_transport::PacketIo;
 use tokio::io::unix::AsyncFd;
 
 /// A TUN device owned by this library (the descriptor is closed on drop).

@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
-    "protocol/avp-proto",
-    "protocol/avp-transport",
-    "common/aether-common",
+    "protocol/nqx-proto",
+    "protocol/nqx-transport",
+    "common/nyqorix-common",
     "common/netadapt",
     "clients/linux",
     "server",
@@ -23,10 +23,10 @@ repository = "https://github.com/colldox228/colldoxvpn"
 publish = false
 
 [workspace.dependencies]
-avp-proto = { path = "protocol/avp-proto" }
-avp-transport = { path = "protocol/avp-transport", default-features = false }
-aether-common = { path = "common/aether-common" }
-aether-netadapt = { path = "common/netadapt" }
+nqx-proto = { path = "protocol/nqx-proto" }
+nqx-transport = { path = "protocol/nqx-transport", default-features = false }
+nyqorix-common = { path = "common/nyqorix-common" }
+nyqorix-netadapt = { path = "common/netadapt" }
 
 anyhow = "1"
 thiserror = "2"

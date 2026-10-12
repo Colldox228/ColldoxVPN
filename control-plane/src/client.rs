@@ -1,4 +1,4 @@
-//! Minimal HTTP/1.1 JSON client for the admin API (used by `aetherctl`).
+//! Minimal HTTP/1.1 JSON client for the admin API (used by `nyqctl`).
 
 use std::time::Duration;
 
@@ -41,7 +41,7 @@ impl AdminClient {
             .context("control plane did not answer")?
             .with_context(|| {
                 format!(
-                    "cannot reach the control plane at {} (is aether-control running?)",
+                    "cannot reach the control plane at {} (is nyqorix-control running?)",
                     self.base
                 )
             })?;

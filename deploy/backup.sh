@@ -3,9 +3,9 @@
 # device database (consistent SQLite online backup), configuration, server
 # keys and tokens, node state cache.
 #   sudo ./backup.sh [--quiet] [--out DIR]
-# Encryption (always on): with GPG_RECIPIENT in /etc/aethervpn/backup.conf the
+# Encryption (always on): with GPG_RECIPIENT in /etc/nyqorix/backup.conf the
 # archive is encrypted to that public key (private key stays off the server);
-# otherwise symmetric AES-256 with the passphrase in /etc/aethervpn/backup.pass
+# otherwise symmetric AES-256 with the passphrase in /etc/nyqorix/backup.pass
 # (created on first run — keep a copy somewhere safe, without it the backup
 # cannot be restored). Keeps the newest $KEEP archives.
 
@@ -31,29 +31,29 @@ umask 077
 install -d -m 0700 "$OUT"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/aethervpn"
-chown "$SVC_USER:" "$work" "$work/aethervpn" 2>/dev/null || true
+mkdir -p "$work/nyqorix"
+chown "$SVC_USER:" "$work" "$work/nyqorix" 2>/dev/null || true
 
 db=$(sed -n 's/^database *= *"\(.*\)"/\1/p' "$ETC/control.toml" 2>/dev/null)
 db=${db:-$STATE/control.db}
 if [ -f "$db" ]; then
   # Online backup as the service user: consistent with WAL, no lock-out, no
   # root-owned SQLite side files left behind.
-  runuser -u "$SVC_USER" -- sqlite3 "$db" ".backup '$work/aethervpn/control.db'"
-  runuser -u "$SVC_USER" -- sqlite3 "$work/aethervpn/control.db" "PRAGMA integrity_check;" | grep -qx ok ||
+  runuser -u "$SVC_USER" -- sqlite3 "$db" ".backup '$work/nyqorix/control.db'"
+  runuser -u "$SVC_USER" -- sqlite3 "$work/nyqorix/control.db" "PRAGMA integrity_check;" | grep -qx ok ||
     die "проверка целостности копии базы не прошла"
 fi
-tar -C / -cf "$work/aethervpn/etc.tar" "${ETC#/}"
-tar -C / -cf "$work/aethervpn/state.tar" --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' "${STATE#/}" 2>/dev/null || true
+tar -C / -cf "$work/nyqorix/etc.tar" "${ETC#/}"
+tar -C / -cf "$work/nyqorix/state.tar" --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' "${STATE#/}" 2>/dev/null || true
 {
   echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "host=$(hostname -f 2>/dev/null || hostname)"
   echo "version=$(current_version)"
   echo "database=$db"
-} >"$work/aethervpn/MANIFEST"
+} >"$work/nyqorix/MANIFEST"
 
-name="aethervpn-$(hostname -s)-$(date -u +%Y%m%d-%H%M%S).tar.gz.gpg"
-tar -C "$work" -czf - aethervpn | if [ -n "$GPG_RECIPIENT" ]; then
+name="nyqorix-$(hostname -s)-$(date -u +%Y%m%d-%H%M%S).tar.gz.gpg"
+tar -C "$work" -czf - nyqorix | if [ -n "$GPG_RECIPIENT" ]; then
   gpg --batch --yes --trust-model always --encrypt --recipient "$GPG_RECIPIENT" -o "$OUT/$name.tmp"
 else
   if [ ! -f "$ETC/backup.pass" ]; then
@@ -68,7 +68,7 @@ mv "$OUT/$name.tmp" "$OUT/$name"
 (cd "$OUT" && sha256sum "$name" >"$name.sha256")
 
 # Retention.
-mapfile -t old < <(ls -1t "$OUT"/aethervpn-*.tar.gz.gpg 2>/dev/null | tail -n +$((KEEP + 1)))
+mapfile -t old < <(ls -1t "$OUT"/nyqorix-*.tar.gz.gpg 2>/dev/null | tail -n +$((KEEP + 1)))
 for f in "${old[@]}"; do rm -f "$f" "$f.sha256"; done
 
 say "Резервная копия: $OUT/$name ($(du -h "$OUT/$name" | cut -f1))"

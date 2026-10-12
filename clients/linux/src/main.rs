@@ -1,10 +1,10 @@
-//! AetherVPN Linux client.
+//! Nyqorix VPN Linux client.
 //!
 //! ```text
-//! aether-client connect --profile phone.aether [--server fra-1] [--transport avp-quic] [--full-tunnel]
-//! aether-client probe   --profile phone.aether [--json]
-//! aether-client wg-config --profile phone.aether --server fra-1 > wg0.conf
-//! aether-client show    --profile phone.aether
+//! nyqorix-client connect --profile phone.nyqorix [--server fra-1] [--transport nqx-quic] [--full-tunnel]
+//! nyqorix-client probe   --profile phone.nyqorix [--json]
+//! nyqorix-client wg-config --profile phone.nyqorix --server fra-1 > wg0.conf
+//! nyqorix-client show    --profile phone.nyqorix
 //! ```
 
 mod probe;
@@ -14,15 +14,15 @@ mod tunnel;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use aether_common::{Profile, TransportKind};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use nyqorix_common::{Profile, TransportKind};
 
 #[derive(Parser)]
 #[command(
-    name = "aether-client",
+    name = "nyqorix-client",
     version,
-    about = "AetherVPN Linux client (AVP tunnel, diagnostics)"
+    about = "Nyqorix VPN Linux client (NQX tunnel, diagnostics)"
 )]
 struct Cli {
     /// Log as JSON lines.
@@ -34,17 +34,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Establish an AVP tunnel (experimental transport) and keep it up.
+    /// Establish an NQX tunnel (experimental transport) and keep it up.
     Connect {
         #[arg(long)]
         profile: PathBuf,
         /// Server id or name (default: chosen automatically).
         #[arg(long)]
         server: Option<String>,
-        /// Force a transport: avp-quic | avp-tls (default: automatic).
+        /// Force a transport: nqx-quic | nqx-tls (default: automatic).
         #[arg(long)]
         transport: Option<TransportKind>,
-        #[arg(long, default_value = "aether0")]
+        #[arg(long, default_value = "nyqorix0")]
         tun: String,
         /// Route this prefix through the tunnel (repeatable).
         #[arg(long = "route")]
@@ -58,7 +58,7 @@ enum Cmd {
         /// QUIC congestion controller: bbr | cubic | newreno (bbr: measured
         /// to tolerate random loss far better, see benchmarks/).
         #[arg(long, default_value = "bbr")]
-        congestion: avp_transport::Congestion,
+        congestion: nqx_transport::Congestion,
         #[arg(long, default_value_t = 5)]
         stats_interval: u64,
         /// Append one JSON object per stats interval to this file.
@@ -133,7 +133,7 @@ fn wg_config(p: &Profile, server_id: &str) -> Result<String> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    aether_common::logging::init("info", cli.log_json);
+    nyqorix_common::logging::init("info", cli.log_json);
     match cli.cmd {
         Cmd::Connect {
             profile,
@@ -182,13 +182,13 @@ async fn main() -> Result<()> {
                         .map(|s| s.name.as_str())
                         .unwrap_or("?");
                     let status = match &pr.outcome {
-                        aether_netadapt::ProbeOutcome::Ok { rtt_ms } => {
+                        nyqorix_netadapt::ProbeOutcome::Ok { rtt_ms } => {
                             format!("работает, {rtt_ms:.1} мс")
                         }
-                        aether_netadapt::ProbeOutcome::Failed { kind } => {
+                        nyqorix_netadapt::ProbeOutcome::Failed { kind } => {
                             format!("не работает: {kind:?}")
                         }
-                        aether_netadapt::ProbeOutcome::NotAllowed => {
+                        nyqorix_netadapt::ProbeOutcome::NotAllowed => {
                             "запрещён политикой профиля".into()
                         }
                     };

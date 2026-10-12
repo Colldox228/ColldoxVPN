@@ -1,4 +1,4 @@
-//! Node configuration (`/etc/aethervpn/node.toml`). See deploy/node.example.toml.
+//! Node configuration (`/etc/nyqorix/node.toml`). See deploy/node.example.toml.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ pub struct Config {
     #[serde(default)]
     pub wireguard: WgConfig,
     #[serde(default)]
-    pub avp: AvpConfig,
+    pub nqx: NqxConfig,
     #[serde(default)]
     pub firewall: FirewallConfig,
     #[serde(default)]
@@ -93,19 +93,19 @@ pub struct WgConfig {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct AvpConfig {
+pub struct NqxConfig {
     #[serde(default = "yes")]
     pub enabled: bool,
-    #[serde(default = "default_avp_listen")]
+    #[serde(default = "default_nqx_listen")]
     pub listen: SocketAddr,
     /// TLS/TCP fallback listener; omit to disable.
     pub tcp_listen: Option<SocketAddr>,
-    #[serde(default = "default_avp_if")]
+    #[serde(default = "default_nqx_if")]
     pub interface: String,
-    #[serde(default = "default_avp_v4")]
+    #[serde(default = "default_nqx_v4")]
     pub ipv4: Ipv4Net,
     pub ipv6: Option<Ipv6Net>,
-    #[serde(default = "default_avp_mtu")]
+    #[serde(default = "default_nqx_mtu")]
     pub max_mtu: u16,
     #[serde(default = "default_max_sessions")]
     pub max_sessions: usize,
@@ -127,7 +127,7 @@ pub struct AvpConfig {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FirewallConfig {
-    /// Manage the `inet aethervpn` nftables table (NAT, forwarding, MSS clamp).
+    /// Manage the `inet nyqorix` nftables table (NAT, forwarding, MSS clamp).
     #[serde(default)]
     pub manage: bool,
 }
@@ -169,13 +169,13 @@ pub fn ipv4_fallback(addr: SocketAddr) -> Result<SocketAddr> {
 }
 
 fn default_product() -> String {
-    aether_common::DEFAULT_PRODUCT_NAME.into()
+    nyqorix_common::DEFAULT_PRODUCT_NAME.into()
 }
 fn default_state_dir() -> PathBuf {
-    "/var/lib/aethervpn".into()
+    "/var/lib/nyqorix".into()
 }
 fn default_key_dir() -> PathBuf {
-    "/etc/aethervpn/keys".into()
+    "/etc/nyqorix/keys".into()
 }
 fn default_poll() -> u64 {
     5
@@ -195,16 +195,16 @@ fn default_wg_v4() -> Ipv4Net {
 fn default_wg_mtu() -> u16 {
     1420
 }
-fn default_avp_listen() -> SocketAddr {
+fn default_nqx_listen() -> SocketAddr {
     "[::]:8443".parse().unwrap()
 }
-fn default_avp_if() -> String {
-    "avp0".into()
+fn default_nqx_if() -> String {
+    "nqx0".into()
 }
-fn default_avp_v4() -> Ipv4Net {
+fn default_nqx_v4() -> Ipv4Net {
     "10.67.0.0/16".parse().unwrap()
 }
-fn default_avp_mtu() -> u16 {
+fn default_nqx_mtu() -> u16 {
     1380
 }
 fn default_max_sessions() -> usize {
@@ -244,7 +244,7 @@ impl Default for WgConfig {
         toml::from_str("").expect("defaults")
     }
 }
-impl Default for AvpConfig {
+impl Default for NqxConfig {
     fn default() -> Self {
         toml::from_str("").expect("defaults")
     }
@@ -309,27 +309,27 @@ impl Config {
                 bail!("wireguard.ipv4 network is too small");
             }
         }
-        if self.avp.enabled {
-            if !valid_ifname(&self.avp.interface) {
-                bail!("avp.interface is not a valid interface name");
+        if self.nqx.enabled {
+            if !valid_ifname(&self.nqx.interface) {
+                bail!("nqx.interface is not a valid interface name");
             }
-            if !(1280..=9000).contains(&self.avp.max_mtu) {
-                bail!("avp.max_mtu must be 1280..9000");
+            if !(1280..=9000).contains(&self.nqx.max_mtu) {
+                bail!("nqx.max_mtu must be 1280..9000");
             }
-            self.avp
+            self.nqx
                 .congestion
-                .parse::<avp_transport::Congestion>()
+                .parse::<nqx_transport::Congestion>()
                 .map_err(anyhow::Error::msg)?;
         }
-        if self.wireguard.enabled && self.avp.enabled {
-            if self.wireguard.ipv4.contains(&self.avp.ipv4.network())
-                || self.avp.ipv4.contains(&self.wireguard.ipv4.network())
+        if self.wireguard.enabled && self.nqx.enabled {
+            if self.wireguard.ipv4.contains(&self.nqx.ipv4.network())
+                || self.nqx.ipv4.contains(&self.wireguard.ipv4.network())
             {
-                bail!("wireguard.ipv4 and avp.ipv4 must not overlap");
+                bail!("wireguard.ipv4 and nqx.ipv4 must not overlap");
             }
-            if let (Some(a), Some(b)) = (self.wireguard.ipv6, self.avp.ipv6) {
+            if let (Some(a), Some(b)) = (self.wireguard.ipv6, self.nqx.ipv6) {
                 if a.contains(&b.network()) || b.contains(&a.network()) {
-                    bail!("wireguard.ipv6 and avp.ipv6 must not overlap");
+                    bail!("wireguard.ipv6 and nqx.ipv6 must not overlap");
                 }
             }
         }
@@ -337,20 +337,20 @@ impl Config {
     }
 
     pub fn wg_gateway_v4(&self) -> Ipv4Addr {
-        aether_common::addr::v4_host(self.wireguard.ipv4, 1).expect("validated network")
+        nyqorix_common::addr::v4_host(self.wireguard.ipv4, 1).expect("validated network")
     }
     pub fn wg_gateway_v6(&self) -> Option<Ipv6Addr> {
         self.wireguard
             .ipv6
-            .and_then(|n| aether_common::addr::v6_host(n, 1))
+            .and_then(|n| nyqorix_common::addr::v6_host(n, 1))
     }
-    pub fn avp_gateway_v4(&self) -> Ipv4Addr {
-        aether_common::addr::v4_host(self.avp.ipv4, 1).expect("validated network")
+    pub fn nqx_gateway_v4(&self) -> Ipv4Addr {
+        nyqorix_common::addr::v4_host(self.nqx.ipv4, 1).expect("validated network")
     }
-    pub fn avp_gateway_v6(&self) -> Option<Ipv6Addr> {
-        self.avp
+    pub fn nqx_gateway_v6(&self) -> Option<Ipv6Addr> {
+        self.nqx
             .ipv6
-            .and_then(|n| aether_common::addr::v6_host(n, 1))
+            .and_then(|n| nyqorix_common::addr::v6_host(n, 1))
     }
 }
 
@@ -362,7 +362,7 @@ mod tests {
 server_id = "fra-1"
 [control]
 url = "http://127.0.0.1:7801"
-token_file = "/etc/aethervpn/node.token"
+token_file = "/etc/nyqorix/node.token"
 [network]
 dns = ["1.1.1.1"]
 "#;
@@ -384,7 +384,7 @@ dns = ["1.1.1.1"]
         let c: Config = toml::from_str(MIN).unwrap();
         c.validate().unwrap();
         assert_eq!(c.wireguard.listen_port, 51820);
-        assert_eq!(c.avp.listen.port(), 8443);
+        assert_eq!(c.nqx.listen.port(), 8443);
         assert_eq!(c.wg_gateway_v4(), Ipv4Addr::new(10, 66, 0, 1));
         assert!(!c.firewall.manage, "firewall changes are opt-in");
         assert!(c.network.isolate_clients);
@@ -392,7 +392,7 @@ dns = ["1.1.1.1"]
 
     #[test]
     fn rejects_overlap_and_unknown_keys() {
-        let bad = format!("{MIN}\n[avp]\nipv4 = \"10.66.128.0/17\"\n");
+        let bad = format!("{MIN}\n[nqx]\nipv4 = \"10.66.128.0/17\"\n");
         let c: Config = toml::from_str(&bad).unwrap();
         assert!(c.validate().is_err());
         assert!(toml::from_str::<Config>(&format!("{MIN}\nbogus = 1\n")).is_err());

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# AetherVPN network lab: shared functions.
+# Nyqorix VPN network lab: shared functions.
 #
 # Topology (all on one Linux host, root required):
 #
 #   avl-cli            avl-rtr                      avl-srv                     avl-net
-#   cli0 10.99.0.1 ── rtr-c ═[aether-labnet]═ rtr-s ── srv0 10.99.0.2   wan0 10.98.0.2 ── net0 10.98.0.1
+#   cli0 10.99.0.1 ── rtr-c ═[nyqorix-labnet]═ rtr-s ── srv0 10.99.0.2   wan0 10.98.0.2 ── net0 10.98.0.1
 #   (clients)          (loss/delay/rate/replay)        (control+node, NAT)            ("internet": iperf3, DNS)
 #
 # Clients reach 10.98.0.0/24 ("the internet") only through a tunnel, so any
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${AETHER_BIN:-$ROOT/target/release}"
+BIN="${NYQORIX_BIN:-$ROOT/target/release}"
 WGGO="${WIREGUARD_GO:-$(command -v wireguard-go || echo "$HOME/go/bin/wireguard")}"
 LAB="${LAB_DIR:-$ROOT/lab-run}"
 NS_C=avl-cli NS_R=avl-rtr NS_S=avl-srv NS_N=avl-net
@@ -35,7 +35,7 @@ need_root() { [ "$(id -u)" = 0 ] || die "run as root (network namespaces)"; }
 check_tools() {
   for t in ip nft ethtool iperf3 wg jq dnsmasq; do command -v "$t" >/dev/null || die "missing tool: $t"; done
   [ -x "$WGGO" ] || die "wireguard-go not found (set WIREGUARD_GO)"
-  for b in aether-node aether-control aetherctl aether-client aether-labnet; do
+  for b in nyqorix-node nyqorix-control nyqctl nyqorix-client nyqorix-labnet; do
     [ -x "$BIN/$b" ] || die "missing $BIN/$b (cargo build --release --workspace)"
   done
 }
@@ -128,7 +128,7 @@ bridge_start() {
   # bridge_start [loss] [delay_ms] [rate_mbit] [extra args...]
   local loss=${1:-0} delay=${2:-0} rate=${3:-0}; shift 3 || true
   stop labnet
-  bg labnet $NS_R "$BIN/aether-labnet" bridge --a rtr-c --b rtr-s --loss "$loss" --delay-ms "$delay" \
+  bg labnet $NS_R "$BIN/nyqorix-labnet" bridge --a rtr-c --b rtr-s --loss "$loss" --delay-ms "$delay" \
     --rate-mbit "$rate" --seed "${LAB_SEED:-42}" --control "$LAB/labnet.sock" "$@"
   wait_for 5 test -S "$LAB/labnet.sock" || die "labnet did not start"
   wait_for 5 inns $NS_C ping -c1 -W1 $SRV_IP || die "no connectivity through the bridge"
@@ -140,7 +140,7 @@ write_configs() {
   mkdir -p "$LAB/etc/keys" "$LAB/state"
   chmod 700 "$LAB/etc" "$LAB/etc/keys"
   cat >"$LAB/etc/control.toml" <<EOF
-product_name = "AetherVPN-Lab"
+product_name = "Nyqorix VPN Lab"
 database = "$LAB/state/control.db"
 admin_listen = "127.0.0.1:7800"
 node_listen = "127.0.0.1:7801"
@@ -150,7 +150,7 @@ dns = ["$NET_IP"]
 allow_experimental = true
 EOF
   cat >"$LAB/etc/node.toml" <<EOF
-product_name = "AetherVPN-Lab"
+product_name = "Nyqorix VPN Lab"
 server_id = "lab-1"
 state_dir = "$LAB/state"
 key_dir = "$LAB/etc/keys"
@@ -169,10 +169,10 @@ mode = "existing"
 ipv4 = "10.66.0.0/16"
 ipv6 = "fd42:a37b:91c0:1::/64"
 mtu = 1420
-[avp]
+[nqx]
 listen = "0.0.0.0:8443"
 tcp_listen = "0.0.0.0:8443"
-interface = "avp0"
+interface = "nqx0"
 ipv4 = "10.67.0.0/16"
 ipv6 = "fd42:a37b:91c0:2::/64"
 max_mtu = 1380
@@ -184,12 +184,12 @@ listen = "127.0.0.1:9810"
 EOF
 }
 
-ctl() { inns $NS_S "$BIN/aetherctl" --token-file "$LAB/etc/admin.token" "$@"; }
+ctl() { inns $NS_S "$BIN/nyqctl" --token-file "$LAB/etc/admin.token" "$@"; }
 node_reported() { ctl --json server list | jq -e '.[0].server.info != null' >/dev/null; }
 
 control_start() {
-  inns $NS_S "$BIN/aether-control" --config "$LAB/etc/control.toml" init >/dev/null
-  bg control $NS_S "$BIN/aether-control" --config "$LAB/etc/control.toml" run
+  inns $NS_S "$BIN/nyqorix-control" --config "$LAB/etc/control.toml" init >/dev/null
+  bg control $NS_S "$BIN/nyqorix-control" --config "$LAB/etc/control.toml" run
   wait_for 10 inns $NS_S bash -c "exec 3<>/dev/tcp/127.0.0.1/7800" || die "control plane did not start"
 }
 
@@ -198,7 +198,7 @@ node_start() {
     bg wgs $NS_S "${NODE_WRAP[@]}" env WG_PROCESS_FOREGROUND=1 "$WGGO" -f wgs0
     wait_for 5 inns $NS_S ip link show wgs0 || die "wireguard-go (server) did not start"
   fi
-  bg node $NS_S "${NODE_WRAP[@]}" "${NODE_BIN:-$BIN/aether-node}" --config "${NODE_CONF:-$LAB/etc/node.toml}" run
+  bg node $NS_S "${NODE_WRAP[@]}" "${NODE_BIN:-$BIN/nyqorix-node}" --config "${NODE_CONF:-$LAB/etc/node.toml}" run
   wait_for 15 inns $NS_S bash -c "exec 3<>/dev/tcp/127.0.0.1/9810" || { cat "$LAB/node.log" >&2; die "node did not start"; }
 }
 
@@ -206,7 +206,7 @@ stack_up() {
   # stack_up <ipv6_egress> [congestion]
   write_configs "${1:-true}" "${2:-bbr}"
   control_start
-  inns $NS_S "$BIN/aether-node" --config "$LAB/etc/node.toml" init-keys >/dev/null
+  inns $NS_S "$BIN/nyqorix-node" --config "$LAB/etc/node.toml" init-keys >/dev/null
   if [ ! -f "$LAB/etc/node.token" ]; then
     ctl server add --id lab-1 --name "Lab Server" --host $SRV_IP --country DE --token-out "$LAB/etc/node.token" >/dev/null
   fi
@@ -254,20 +254,20 @@ wg_client_down() {
   inns $NS_C ip link del wgc0 2>/dev/null || true
 }
 
-avp_client_up() {
-  # avp_client_up <profile name> <avp-quic|avp-tls> [extra client args...]
+nqx_client_up() {
+  # nqx_client_up <profile name> <nqx-quic|nqx-tls> [extra client args...]
   local name=$1 transport=$2; shift 2
-  stop avpc
+  stop nqxc
   local v6route=()
   [ "$HAVE_V6" = 1 ] && v6route=(--route fd98::/64)
-  bg avpc $NS_C "$BIN/aether-client" connect --profile "$LAB/$name.profile.json" --transport "$transport" \
-    --tun avc0 --route 10.98.0.0/24 "${v6route[@]}" --stats-interval 1 --stats-json "$LAB/avpc-stats.jsonl" "$@"
-  wait_for 15 inns $NS_C ip route get $NET_IP oif avc0 || { cat "$LAB/avpc.log" >&2; return 1; }
+  bg nqxc $NS_C "$BIN/nyqorix-client" connect --profile "$LAB/$name.profile.json" --transport "$transport" \
+    --tun avc0 --route 10.98.0.0/24 "${v6route[@]}" --stats-interval 1 --stats-json "$LAB/nqxc-stats.jsonl" "$@"
+  wait_for 15 inns $NS_C ip route get $NET_IP oif avc0 || { cat "$LAB/nqxc.log" >&2; return 1; }
   wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
 }
 
-avp_client_down() {
-  stop avpc
+nqx_client_down() {
+  stop nqxc
   inns $NS_C ip link del avc0 2>/dev/null || true
 }
 

@@ -1,6 +1,6 @@
 [package]
-name = "aether-node"
-description = "AetherVPN server engine: WireGuard management, AVP server, NAT/firewall, metrics."
+name = "nyqorix-node"
+description = "Nyqorix VPN server engine: WireGuard management, NQX server, NAT/firewall, metrics."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "aether-node"
+name = "nyqorix-node"
 path = "src/main.rs"
 
 [dependencies]
-avp-proto.workspace = true
-avp-transport = { workspace = true, features = ["tun"] }
-aether-common.workspace = true
+nqx-proto.workspace = true
+nqx-transport = { workspace = true, features = ["tun"] }
+nyqorix-common.workspace = true
 tokio.workspace = true
 clap.workspace = true
 anyhow.workspace = true

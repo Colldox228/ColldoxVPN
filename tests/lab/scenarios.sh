@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AetherVPN lab scenarios. Numbering follows TESTING.md.
+# Nyqorix VPN lab scenarios. Numbering follows TESTING.md.
 # Usage: sudo tests/lab/scenarios.sh [scenario ...]   (default: all)
 # Results: benchmarks/results/<run>/checks.jsonl (+ scenario JSON files)
 
@@ -44,32 +44,32 @@ s01_s02_s03_first_connection() {
   result s03-data-transfer "wireguard iperf3 3s" PASS "{\"mbit\": $wg_iperf}"
   check $sc "control plane lists the WireGuard session" wait_for 10 has_session wireguard
   wg_client_down
-  for t in avp-quic avp-tls; do
-    if avp_client_up phone $t; then
+  for t in nqx-quic nqx-tls; do
+    if nqx_client_up phone $t; then
       result $sc "$t: tunnel up + ping" PASS
       local m; m=$(inns $NS_C iperf3 -c $NET_IP -t 3 -J | jq '.end.sum_received.bits_per_second/1e6')
       result s03-data-transfer "$t iperf3 3s" PASS "{\"mbit\": $m}"
     else
       result $sc "$t: tunnel up + ping" FAIL
     fi
-    avp_client_down
+    nqx_client_down
   done
 }
 
 # --- S4: DNS, IPv4/IPv6, no leaks ----------------------------------------------
 s04_dns_ip() {
   local sc=s04-dns-ipv4-ipv6
-  avp_client_up phone avp-quic || { result $sc "tunnel up" FAIL; return; }
+  nqx_client_up phone nqx-quic || { result $sc "tunnel up" FAIL; return; }
   check $sc "DNS query answered through the tunnel" bash -c "ip netns exec $NS_C dig +short +time=2 +tries=1 @$NET_IP lab.test | grep -q 10.98.0.77"
-  check $sc "server pushed the configured DNS resolver" grep -q "dns=\[$NET_IP\]" "$LAB/avpc.log"
+  check $sc "server pushed the configured DNS resolver" grep -q "dns=\[$NET_IP\]" "$LAB/nqxc.log"
   # dnsmasq sees the query from the server's NAT address, i.e. via the tunnel.
   check $sc "DNS query left via the VPN server (NAT source)" grep -q "from 10.98.0.2" "$LAB/dnsmasq.log"
-  avp_client_down
+  nqx_client_down
   check $sc "without tunnel there is no route to the resolver (no DNS leak path)" no_leak_path
   if [ "$HAVE_V6" = 1 ]; then
-    avp_client_up phone avp-quic
+    nqx_client_up phone nqx-quic
     check $sc "IPv6 ping through tunnel" inns $NS_C ping -6 -c2 -W2 $NET_IP6
-    avp_client_down
+    nqx_client_down
   else
     result $sc "IPv6 tests" SKIP '{"reason": "kernel booted with IPv6 disabled; run in CI"}'
   fi
@@ -78,20 +78,20 @@ s04_dns_ip() {
 # --- S5: routing after disconnect ----------------------------------------------
 s05_routes_after_disconnect() {
   local sc=s05-routing-on-disconnect
-  avp_client_up phone avp-quic
+  nqx_client_up phone nqx-quic
   check $sc "route via tunnel while connected" bash -c "ip netns exec $NS_C ip route get $NET_IP | grep -q avc0"
-  stop avpc
+  stop nqxc
   sleep 0.5
   check $sc "tunnel route removed after disconnect" bash -c "! ip netns exec $NS_C ip route get $NET_IP 2>/dev/null | grep -q avc0"
   inns $NS_C ip link del avc0 2>/dev/null || true
   # Full-tunnel mode must restore the original routing table.
   local before after
   before=$(inns $NS_C ip -4 route show | sort)
-  bg avpc $NS_C "$BIN/aether-client" connect --profile "$LAB/phone.profile.json" --transport avp-quic --tun avc0 --full-tunnel
+  bg nqxc $NS_C "$BIN/nyqorix-client" connect --profile "$LAB/phone.profile.json" --transport nqx-quic --tun avc0 --full-tunnel
   wait_for 10 bash -c "ip netns exec $NS_C ip route show | grep -q '0.0.0.0/1 dev avc0'" \
     && result $sc "full tunnel installs 0/1 + 128/1 and a host route to the server" PASS || result $sc "full tunnel routes" FAIL
   check $sc "full tunnel: internet host reachable" inns $NS_C ping -c1 -W2 $NET_IP
-  stop avpc
+  stop nqxc
   sleep 0.5
   inns $NS_C ip link del avc0 2>/dev/null || true
   after=$(inns $NS_C ip -4 route show | sort)
@@ -121,14 +121,14 @@ s06_network_switch() {
   restore_address
   wg_client_down
   res=$(jq -n --argjson wg "$wg" '{wireguard: $wg}')
-  for t in avp-quic avp-tls; do
-    avp_client_up phone $t || { result $sc "$t up" FAIL; continue; }
+  for t in nqx-quic nqx-tls; do
+    nqx_client_up phone $t || { result $sc "$t up" FAIL; continue; }
     switch_address & local hp=$!
     local r; r=$(pingrun 12)
     wait $hp
     restore_address
     res=$(echo "$res" | jq --arg t "$t" --argjson r "$r" '. + {($t): $r}')
-    avp_client_down
+    nqx_client_down
     result $sc "$t recovers after address change" "$( [ "$(echo "$r" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$r"
   done
   save s06-network-switch "$res"
@@ -145,17 +145,17 @@ s07_temporary_outage() {
     outage "$secs" & local hp=$!
     local wg; wg=$(pingrun $((secs + 12)) 0.2)
     wait $hp; wg_client_down
-    avp_client_up phone avp-quic
-    : >"$LAB/avpc.log.mark"; local before; before=$(grep -c "Connected to" "$LAB/avpc.log" || true)
+    nqx_client_up phone nqx-quic
+    : >"$LAB/nqxc.log.mark"; local before; before=$(grep -c "Connected to" "$LAB/nqxc.log" || true)
     outage "$secs" & hp=$!
-    local avp; avp=$(pingrun $((secs + 20)) 0.2)
+    local nqx; nqx=$(pingrun $((secs + 20)) 0.2)
     wait $hp
-    local after; after=$(grep -c "Connected to" "$LAB/avpc.log" || true)
-    avp_client_down
-    res=$(echo "$res" | jq --arg k "outage_${secs}s" --argjson wg "$wg" --argjson avp "$avp" --argjson rc "$((after - before))" \
-      '. + {($k): {wireguard: $wg, "avp-quic": ($avp + {reconnects: $rc})}}')
+    local after; after=$(grep -c "Connected to" "$LAB/nqxc.log" || true)
+    nqx_client_down
+    res=$(echo "$res" | jq --arg k "outage_${secs}s" --argjson wg "$wg" --argjson nqx "$nqx" --argjson rc "$((after - before))" \
+      '. + {($k): {wireguard: $wg, "nqx-quic": ($nqx + {reconnects: $rc})}}')
     result $sc "wireguard recovers after ${secs}s outage" "$( [ "$(echo "$wg" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$wg"
-    result $sc "avp-quic recovers after ${secs}s outage (reconnects: $((after - before)))" "$( [ "$(echo "$avp" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$avp"
+    result $sc "nqx-quic recovers after ${secs}s outage (reconnects: $((after - before)))" "$( [ "$(echo "$nqx" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$nqx"
   done
   save s07-temporary-outage "$res"
 }
@@ -168,32 +168,32 @@ s08_service_restart() {
   local wg; wg=$(pingrun 10)
   wait $hp; wg_client_down
   result $sc "wireguard traffic continues while the node restarts" "$( [ "$(echo "$wg" | jq '.loss_pct < 5')" = true ] && echo PASS || echo FAIL)" "$wg"
-  avp_client_up phone avp-quic
+  nqx_client_up phone nqx-quic
   ( sleep 2; stop node; sleep 1; node_start ) & hp=$!
-  local avp; avp=$(pingrun 20)
+  local nqx; nqx=$(pingrun 20)
   wait $hp
-  avp_client_down
-  result $sc "avp-quic reconnects after node restart (gap $(echo "$avp" | jq .max_gap_ms) ms)" "$( [ "$(echo "$avp" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$avp"
-  save s08-service-restart "$(jq -n --argjson wg "$wg" --argjson avp "$avp" '{wireguard: $wg, "avp-quic": $avp}')"
+  nqx_client_down
+  result $sc "nqx-quic reconnects after node restart (gap $(echo "$nqx" | jq .max_gap_ms) ms)" "$( [ "$(echo "$nqx" | jq '.received > 0')" = true ] && echo PASS || echo FAIL)" "$nqx"
+  save s08-service-restart "$(jq -n --argjson wg "$wg" --argjson nqx "$nqx" '{wireguard: $wg, "nqx-quic": $nqx}')"
 }
 
 # --- S9: VPS reboot (everything on the server restarts) -------------------------------
 s09_server_reboot() {
   local sc=s09-server-reboot
   stop node; stop control; stop wgs
-  inns $NS_S ip link del avp0 2>/dev/null || true
+  inns $NS_S ip link del nqx0 2>/dev/null || true
   inns $NS_S ip link del wgs0 2>/dev/null || true
-  inns $NS_S nft delete table inet aethervpn 2>/dev/null || true
+  inns $NS_S nft delete table inet nyqorix 2>/dev/null || true
   control_start
   node_start
   check $sc "device registry survived (database)" devices_exist
   check $sc "node restored peers (cached/synced state)" wait_for 10 wg_has_peers
-  check $sc "firewall table recreated" inns $NS_S nft list table inet aethervpn
+  check $sc "firewall table recreated" inns $NS_S nft list table inet nyqorix
   wg_client_up phone
   check $sc "wireguard client reconnects after reboot" wait_for 15 inns $NS_C ping -c1 -W1 $NET_IP
   wg_client_down
-  avp_client_up phone avp-quic && result $sc "avp client reconnects after reboot" PASS || result $sc "avp client reconnects after reboot" FAIL
-  avp_client_down
+  nqx_client_up phone nqx-quic && result $sc "nqx client reconnects after reboot" PASS || result $sc "nqx client reconnects after reboot" FAIL
+  nqx_client_down
 }
 
 # --- S10: revoke access ---------------------------------------------------------------
@@ -212,33 +212,33 @@ s10_revoke() {
   # New keys (also un-revokes); the client must cope with nodes that have not
   # synchronised yet (provisioning grace), so connect immediately.
   ctl --json device reissue "$id" --no-qr | jq '.profile' >"$LAB/victim.profile.json"
-  avp_client_up victim avp-quic || { result $sc "avp up" FAIL; return; }
+  nqx_client_up victim nqx-quic || { result $sc "nqx up" FAIL; return; }
   t0=$(date +%s.%N)
   ctl device revoke "$id" --reason "lab test 2" >/dev/null
-  local pid; pid=$(pid_of avpc)
+  local pid; pid=$(pid_of nqxc)
   if wait_for 15 bash -c "! kill -0 $pid"; then
     wait "$pid" 2>/dev/null; local code=$?
-    result $sc "avp session closed and client stopped (exit code $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)" \
+    result $sc "nqx session closed and client stopped (exit code $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)" \
       "{\"seconds\": $(since "$t0")}"
   else
-    result $sc "avp session closed after revoke" FAIL
+    result $sc "nqx session closed after revoke" FAIL
   fi
-  check $sc "client log names the revocation" grep -q "DEVICE_REVOKED\|DeviceRevoked\|Revoked" "$LAB/avpc.log"
-  rm -f "$LAB/avpc.pid"; inns $NS_C ip link del avc0 2>/dev/null || true
-  check $sc "reconnect attempt is refused" bash -c "! ip netns exec $NS_C timeout 15 $BIN/aether-client connect --profile $LAB/victim.profile.json --transport avp-quic --tun avc9 --no-reconnect"
+  check $sc "client log names the revocation" grep -q "DEVICE_REVOKED\|DeviceRevoked\|Revoked" "$LAB/nqxc.log"
+  rm -f "$LAB/nqxc.pid"; inns $NS_C ip link del avc0 2>/dev/null || true
+  check $sc "reconnect attempt is refused" bash -c "! ip netns exec $NS_C timeout 15 $BIN/nyqorix-client connect --profile $LAB/victim.profile.json --transport nqx-quic --tun avc9 --no-reconnect"
 }
 
 # --- S11: wrong keys and invalid messages -----------------------------------------------
 s11_invalid() {
   local sc=s11-invalid-keys-messages
   # Wrong server pin.
-  jq '.servers[0].avp.pins = ["'"$(printf '0%.0s' {1..64})"'"]' "$LAB/phone.profile.json" >"$LAB/badpin.profile.json"
-  inns $NS_C timeout 20 "$BIN/aether-client" probe --profile "$LAB/badpin.profile.json" --json >"$LAB/badpin.json" 2>/dev/null || true
+  jq '.servers[0].nqx.pins = ["'"$(printf '0%.0s' {1..64})"'"]' "$LAB/phone.profile.json" >"$LAB/badpin.profile.json"
+  inns $NS_C timeout 20 "$BIN/nyqorix-client" probe --profile "$LAB/badpin.profile.json" --json >"$LAB/badpin.json" 2>/dev/null || true
   check $sc "wrong server key detected (pin mismatch)" jq -e '.diagnosis.verdict == "server_identity_mismatch"' "$LAB/badpin.json"
   # Unregistered device.
   # Unknown key, and not freshly issued (otherwise the client waits for provisioning).
-  jq '.avp_key_seed = "'"$(head -c32 /dev/urandom | base64)"'" | .issued_at = 1000' "$LAB/phone.profile.json" >"$LAB/stranger.profile.json"
-  inns $NS_C timeout 15 "$BIN/aether-client" connect --profile "$LAB/stranger.profile.json" --transport avp-quic --tun avc9 --no-reconnect >"$LAB/stranger.log" 2>&1; local code=$?
+  jq '.nqx_key_seed = "'"$(head -c32 /dev/urandom | base64)"'" | .issued_at = 1000' "$LAB/phone.profile.json" >"$LAB/stranger.profile.json"
+  inns $NS_C timeout 15 "$BIN/nyqorix-client" connect --profile "$LAB/stranger.profile.json" --transport nqx-quic --tun avc9 --no-reconnect >"$LAB/stranger.log" 2>&1; local code=$?
   result $sc "unknown device refused (exit $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)"
   check $sc "refusal reason is AUTH_FAILED" grep -q "AUTH_FAILED\|AuthFailed" "$LAB/stranger.log"
   # Garbage to every port, from the client network.
@@ -257,8 +257,8 @@ for i in range(50):
         pass
 PY
   check $sc "node survives 4000 garbage datagrams and 50 garbage TCP streams" kill -0 "$(pid_of node)"
-  avp_client_up phone avp-quic && result $sc "service still works after garbage" PASS || result $sc "service still works after garbage" FAIL
-  avp_client_down
+  nqx_client_up phone nqx-quic && result $sc "service still works after garbage" PASS || result $sc "service still works after garbage" FAIL
+  nqx_client_down
 }
 
 # --- S12: replayed and duplicated packets ------------------------------------------------
@@ -268,16 +268,16 @@ s12_replay() {
   wg_client_up phone; wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
   local wg; wg=$(pingrun 6)
   wg_client_down
-  avp_client_up phone avp-quic
-  local avp; avp=$(pingrun 6)
-  avp_client_down
+  nqx_client_up phone nqx-quic
+  local nqx; nqx=$(pingrun 6)
+  nqx_client_down
   local st; st=$(labnet stats)
   labnet duplicate 0 >/dev/null; labnet replay 0 >/dev/null
-  save s12-replay "$(jq -n --argjson wg "$wg" --argjson avp "$avp" --argjson bridge "$st" '{wireguard: $wg, "avp-quic": $avp, bridge: $bridge}')"
+  save s12-replay "$(jq -n --argjson wg "$wg" --argjson nqx "$nqx" --argjson bridge "$st" '{wireguard: $wg, "nqx-quic": $nqx, bridge: $bridge}')"
   local injected; injected=$(echo "$st" | jq '.a_to_b.duplicated + .a_to_b.replayed + .b_to_a.duplicated + .b_to_a.replayed')
   result $sc "bridge injected $injected duplicate/replayed frames" "$( [ "$injected" -gt 100 ] && echo PASS || echo FAIL)"
   result $sc "wireguard delivered no duplicates" "$( [ "$(echo "$wg" | jq .dup)" = 0 ] && echo PASS || echo FAIL)" "$wg"
-  result $sc "avp-quic delivered no duplicates" "$( [ "$(echo "$avp" | jq .dup)" = 0 ] && echo PASS || echo FAIL)" "$avp"
+  result $sc "nqx-quic delivered no duplicates" "$( [ "$(echo "$nqx" | jq .dup)" = 0 ] && echo PASS || echo FAIL)" "$nqx"
 }
 
 # --- S14: many clients -------------------------------------------------------------------
@@ -288,7 +288,7 @@ s14_load() {
   local npid; npid=$(pid_of node)
   local c0; c0=$(cpu_seconds "$npid")
   check $sc "node applied all $n new devices" wait_for 20 node_in_sync
-  local r; r=$(inns $NS_C "$BIN/aether-labnet" loadgen --profiles "${files[@]}" --target $NET_IP --duration 20 --pps 20 --size 200)
+  local r; r=$(inns $NS_C "$BIN/nyqorix-labnet" loadgen --profiles "${files[@]}" --target $NET_IP --duration 20 --pps 20 --size 200)
   local c1; c1=$(cpu_seconds "$npid")
   local rss; rss=$(rss_kb "$npid")
   r=$(echo "$r" | jq --argjson cpu "$(sub "$c1" "$c0")" --argjson rss "$rss" '. + {node_cpu_seconds: $cpu, node_rss_kb: $rss}')
@@ -300,15 +300,15 @@ s14_load() {
 # --- S15: stability soak -------------------------------------------------------------------
 s15_soak() {
   local sc=s15-stability mins=${SOAK_MINUTES:-10}
-  avp_client_up phone avp-quic
-  local before; before=$(grep -c "Connected to" "$LAB/avpc.log")
+  nqx_client_up phone nqx-quic
+  local before; before=$(grep -c "Connected to" "$LAB/nqxc.log")
   local secs=$((mins * 60))
   ( for _ in $(seq 1 $((secs / 60))); do inns $NS_C iperf3 -c $NET_IP -t 10 >/dev/null 2>&1 || true; sleep 50; done ) & local hp=$!
   local r; r=$(pingrun "$secs" 0.5)
   wait $hp
-  local after; after=$(grep -c "Connected to" "$LAB/avpc.log")
+  local after; after=$(grep -c "Connected to" "$LAB/nqxc.log")
   local rss; rss=$(rss_kb "$(pid_of node)")
-  avp_client_down
+  nqx_client_down
   r=$(echo "$r" | jq --argjson rc "$((after - before))" --argjson m "$mins" --argjson rss "$rss" '. + {reconnects: $rc, minutes: $m, node_rss_kb: $rss}')
   save s15-stability "$r"
   result $sc "${mins} min with periodic load: loss $(echo "$r" | jq .loss_pct)%, reconnects $((after - before))" \
@@ -317,19 +317,19 @@ s15_soak() {
 
 # --- S20: node without root (least privilege, as in deploy/systemd) -------------------------
 s20_least_privilege() {
-  local sc=s20-least-privilege u=aethervpn-lab
+  local sc=s20-least-privilege u=nyqorix-lab
   id -u $u >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin $u
   stop node; stop wgs
   inns $NS_S ip link del wgs0 2>/dev/null || true
-  inns $NS_S ip link del avp0 2>/dev/null || true
-  inns $NS_S nft delete table inet aethervpn 2>/dev/null || true
+  inns $NS_S ip link del nqx0 2>/dev/null || true
+  inns $NS_S nft delete table inet nyqorix 2>/dev/null || true
   # Everything the unprivileged node needs, in its own directory: the
   # checkout may sit under a home directory other users cannot enter (CI).
-  # The node gets only what aether-node.service grants: its own keys, token
+  # The node gets only what nyqorix-node.service grants: its own keys, token
   # and state, and CAP_NET_ADMIN + CAP_NET_BIND_SERVICE. (wireguard-go
   # stands in for the kernel module; its socket directory must be writable.)
-  local d; d=$(mktemp -d /tmp/aether-s20.XXXXXX); chmod 755 "$d"
-  install -m 755 "$BIN/aether-node" "$d/aether-node"
+  local d; d=$(mktemp -d /tmp/nyqorix-s20.XXXXXX); chmod 755 "$d"
+  install -m 755 "$BIN/nyqorix-node" "$d/nyqorix-node"
   install -m 755 "$WGGO" "$d/wireguard-go"
   cp -a "$LAB/etc/keys" "$d/keys"; cp "$LAB/etc/node.token" "$d/node.token"; mkdir -p "$d/state"
   sed -e "s|$LAB/etc/keys|$d/keys|; s|$LAB/etc/node.token|$d/node.token|; s|^state_dir = .*|state_dir = \"$d/state\"|" \
@@ -341,20 +341,20 @@ s20_least_privilege() {
   local tun_mode tun_group; tun_mode=$(stat -c %a /dev/net/tun); tun_group=$(stat -c %G /dev/net/tun)
   [ "${tun_mode: -1}" = 6 ] || { chgrp $u /dev/net/tun; chmod 660 /dev/net/tun; }
   local caps=-all,+net_admin,+net_bind_service saved_wggo=$WGGO
-  WGGO="$d/wireguard-go"; NODE_BIN="$d/aether-node"; NODE_CONF="$d/node.toml"
+  WGGO="$d/wireguard-go"; NODE_BIN="$d/nyqorix-node"; NODE_CONF="$d/node.toml"
   NODE_WRAP=(setpriv "--reuid=$u" "--regid=$u" --clear-groups "--inh-caps=$caps" "--ambient-caps=$caps" "--bounding-set=$caps" --no-new-privs)
   node_start
   local pid; pid=$(pid_of node)
   check $sc "node runs as an unprivileged user" test "$(ps -o user= -p "$pid" 2>/dev/null)" = $u
   check $sc "node has only CAP_NET_ADMIN and CAP_NET_BIND_SERVICE" grep -q '^CapEff:[[:space:]]*0000000000001400$' "/proc/$pid/status"
   check $sc "node reports to the control plane" wait_for 15 node_reported
-  check $sc "firewall table created without root" inns $NS_S nft list table inet aethervpn
+  check $sc "firewall table created without root" inns $NS_S nft list table inet nyqorix
   check $sc "peers applied without root" wait_for 10 wg_has_peers
   wg_client_up phone
   check $sc "wireguard works with an unprivileged node" wait_for 15 inns $NS_C ping -c1 -W1 $NET_IP
   wg_client_down
-  if avp_client_up phone avp-quic; then result $sc "avp works with an unprivileged node" PASS; else result $sc "avp works with an unprivileged node" FAIL; fi
-  avp_client_down
+  if nqx_client_up phone nqx-quic; then result $sc "nqx works with an unprivileged node" PASS; else result $sc "nqx works with an unprivileged node" FAIL; fi
+  nqx_client_down
   stop node; stop wgs
   NODE_WRAP=(); WGGO=$saved_wggo; unset NODE_BIN NODE_CONF
   inns $NS_S ip link del wgs0 2>/dev/null || true
@@ -370,20 +370,20 @@ s18_control_plane_down() {
   stop control
   sleep 3
   check $sc "node keeps running without control plane" kill -0 "$(pid_of node)"
-  avp_client_up phone avp-quic && result $sc "new AVP sessions accepted from cached registry" PASS || result $sc "new AVP sessions accepted from cached registry" FAIL
-  avp_client_down
+  nqx_client_up phone nqx-quic && result $sc "new NQX sessions accepted from cached registry" PASS || result $sc "new NQX sessions accepted from cached registry" FAIL
+  nqx_client_down
   wg_client_up phone
   check $sc "WireGuard keeps working" wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP
   wg_client_down
   check $sc "health reports control plane unreachable" bash -c "ip netns exec $NS_S curl -s 127.0.0.1:9810/health | grep -q 'control plane'"
   control_start
-  check $sc "node resynchronises after control plane returns" wait_for 15 bash -c "ip netns exec $NS_S curl -s 127.0.0.1:9810/metrics | grep -q '^aether_control_sync_failures 0'"
+  check $sc "node resynchronises after control plane returns" wait_for 15 bash -c "ip netns exec $NS_S curl -s 127.0.0.1:9810/metrics | grep -q '^nyqorix_control_sync_failures 0'"
 }
 
 # --- Network restrictions: what the diagnostics report ----------------------------------------
 s19_restricted_networks() {
   local sc=s19-restricted-networks
-  probe() { inns $NS_C timeout 60 "$BIN/aether-client" probe --profile "$LAB/phone.profile.json" --json 2>/dev/null; }
+  probe() { inns $NS_C timeout 60 "$BIN/nyqorix-client" probe --profile "$LAB/phone.profile.json" --json 2>/dev/null; }
   # A "middlebox" filter: applied where the server receives traffic, so the
   # client sees what it would see on a real network (silent drops, resets).
   fw() { printf 'table inet labfw {\n chain in {\n  type filter hook input priority -10;\n  %s\n }\n}\n' "$1" | inns $NS_S nft -f -; }
@@ -403,10 +403,10 @@ s19_restricted_networks() {
   wg_client_down
   fw "ip saddr 10.99.0.1 udp dport 8443 drop"
   r=$(probe); save s19-udp8443-blocked "$r"
-  check $sc "AVP/QUIC port blocked: partially_blocked, wireguard recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"partially_blocked\" and .diagnosis.recommendation.transport == \"wireguard\"'"
+  check $sc "NQX/QUIC port blocked: partially_blocked, wireguard recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"partially_blocked\" and .diagnosis.recommendation.transport == \"wireguard\"'"
   fwclear; fw "ip saddr 10.99.0.1 meta l4proto udp drop"
   r=$(probe); save s19-udp-blocked "$r"
-  check $sc "all UDP blocked: udp_blocked, avp-tls recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"udp_blocked\" and .diagnosis.recommendation.transport == \"avp-tls\"'"
+  check $sc "all UDP blocked: udp_blocked, nqx-tls recommended" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"udp_blocked\" and .diagnosis.recommendation.transport == \"nqx-tls\"'"
   fwclear; fw "ip saddr 10.99.0.1 drop"
   r=$(probe); save s19-all-blocked "$r"
   check $sc "server unreachable: server_unreachable, no recommendation" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"server_unreachable\" and .diagnosis.recommendation == null'"
@@ -415,13 +415,13 @@ s19_restricted_networks() {
   r=$(probe); save s19-handshake-cut "$r"
   check $sc "TLS handshake cut: handshake_interrupted" bash -c "echo '$r' | jq -e '.diagnosis.verdict == \"handshake_interrupted\"'"
   fwclear
-  # Path MTU too small for AVP/QUIC: fail fast, other transports still work.
+  # Path MTU too small for NQX/QUIC: fail fast, other transports still work.
   inns $NS_C ip link set cli0 mtu 1400
   r=$(probe); save s19-small-mtu "$r"
-  # AVP/QUIC needs 1400-byte UDP payloads; on smaller paths it must fail
+  # NQX/QUIC needs 1400-byte UDP payloads; on smaller paths it must fail
   # quickly (handshake timeout or MTU_TOO_SMALL) and diagnosis must point to
   # a transport that works.
-  check $sc "small path MTU: avp-quic unusable, working alternative recommended" bash -c "echo '$r' | jq -e '([.report.probes[] | select(.key.transport==\"avp-quic\") | .outcome] == [\"failed\"]) and (.diagnosis.recommendation != null)'"
+  check $sc "small path MTU: nqx-quic unusable, working alternative recommended" bash -c "echo '$r' | jq -e '([.report.probes[] | select(.key.transport==\"nqx-quic\") | .outcome] == [\"failed\"]) and (.diagnosis.recommendation != null)'"
   inns $NS_C ip link set cli0 mtu 1500
 }
 

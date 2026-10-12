@@ -32,7 +32,7 @@ jobs:
       - run: cargo test --workspace --locked
       - name: Shared test vectors are up to date
         run: |
-          cargo run -q --locked -p aether-common --example gen_profile_vectors -- tests/vectors/profile
+          cargo run -q --locked -p nyqorix-common --example gen_profile_vectors -- tests/vectors/profile
           git diff --exit-code tests/vectors
 
   supply-chain:
@@ -55,7 +55,7 @@ jobs:
           workspaces: protocol/fuzz
       - run: cargo install cargo-fuzz --locked
       - name: Seed corpus
-        run: cargo run -q --locked -p avp-proto --example gen_corpus -- protocol/fuzz/corpus
+        run: cargo run -q --locked -p nqx-proto --example gen_corpus -- protocol/fuzz/corpus
       - name: Run targets
         run: |
           for t in control_message stream_records ip_packet; do
@@ -110,16 +110,16 @@ jobs:
         run: shellcheck -x -S warning deploy/*.sh scripts/*.sh tests/deploy/run.sh tests/lab/*.sh
       - name: systemd units
         run: |
-          sudo mkdir -p /opt/aethervpn/current/bin /opt/aethervpn/current/deploy
-          for b in aether-node aether-control; do sudo ln -sf /bin/true /opt/aethervpn/current/bin/$b; done
-          for s in backup.sh healthcheck.sh; do sudo ln -sf /bin/true /opt/aethervpn/current/deploy/$s; done
-          getent passwd aethervpn || sudo useradd --system aethervpn
+          sudo mkdir -p /opt/nyqorix/current/bin /opt/nyqorix/current/deploy
+          for b in nyqorix-node nyqorix-control; do sudo ln -sf /bin/true /opt/nyqorix/current/bin/$b; done
+          for s in backup.sh healthcheck.sh; do sudo ln -sf /bin/true /opt/nyqorix/current/deploy/$s; done
+          getent passwd nyqorix || sudo useradd --system nyqorix
           systemd-analyze verify deploy/systemd/*.service deploy/systemd/*.timer
       - name: Static release
         run: |
           sudo apt-get install -y --no-install-recommends musl-tools
           scripts/release.sh
-          cargo build --release --locked -p aether-client
+          cargo build --release --locked -p nyqorix-client
       - name: End-to-end deployment test
         run: sudo -E env "PATH=$PATH" tests/deploy/run.sh "$(ls dist/*.tar.gz | head -1)"
       - uses: actions/upload-artifact@v4
@@ -163,7 +163,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: clients/android-native
-      - name: Experimental AVP native library (JNI)
+      - name: Experimental NQX native library (JNI)
         run: |
           cargo install cargo-ndk --locked
           scripts/build-android-native.sh
@@ -172,7 +172,7 @@ jobs:
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: aethervpn-apk
+          name: nyqorix-apk
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk

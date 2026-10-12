@@ -1,0 +1,6 @@
+[Unit]
+Description=Nyqorix VPN health check (writes problems to the journal)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nyqorix/current/deploy/healthcheck.sh --quiet

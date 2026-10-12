@@ -1,6 +1,6 @@
 [package]
-name = "aether-control"
-description = "AetherVPN control plane: device registry, profiles, revocation, node sync, admin API and CLI."
+name = "nyqorix-control"
+description = "Nyqorix VPN control plane: device registry, profiles, revocation, node sync, admin API and CLI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,18 +8,18 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "aether-control"
-path = "src/bin/aether-control.rs"
+name = "nyqorix-control"
+path = "src/bin/nyqorix-control.rs"
 
 [[bin]]
-name = "aetherctl"
-path = "src/bin/aetherctl.rs"
+name = "nyqctl"
+path = "src/bin/nyqctl.rs"
 
 [dependencies]
 libc.workspace = true
-aether-common.workspace = true
-avp-transport.workspace = true
-avp-proto.workspace = true
+nyqorix-common.workspace = true
+nqx-transport.workspace = true
+nqx-proto.workspace = true
 tokio.workspace = true
 axum.workspace = true
 tower.workspace = true

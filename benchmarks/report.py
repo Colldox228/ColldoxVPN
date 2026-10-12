@@ -16,9 +16,9 @@ env = json.load(open(os.path.join(run, "environment.json")))
 
 LABEL = {
     "wireguard": "WireGuard (wireguard-go)",
-    "avp-quic:cubic": "AVP/QUIC (CUBIC)",
-    "avp-quic:bbr": "AVP/QUIC (BBR)",
-    "avp-tls": "AVP/TLS-TCP",
+    "nqx-quic:cubic": "NQX/QUIC (CUBIC)",
+    "nqx-quic:bbr": "NQX/QUIC (BBR)",
+    "nqx-tls": "NQX/TLS-TCP",
 }
 
 
@@ -32,13 +32,13 @@ def f(v, nd=0):
 
 out = []
 w = out.append
-w(f"# Отчёт о производительности AetherVPN — {env['run_id']}\n")
+w(f"# Отчёт о производительности Nyqorix VPN — {env['run_id']}\n")
 w("Автоматически сформирован `benchmarks/report.py` из `bench.jsonl`. Все числа измерены; ничего не подставлено вручную.\n")
 w("## Среда\n")
 w(f"- Дата: {env['date']}; коммит: `{env['git']}`; ядро: `{env['kernel']}`")
 w(f"- CPU: {env['cpu']} ({env['cpus']} vCPU); длительность каждого iperf3-теста: {env['duration_s']} с, 1 TCP-поток")
 w(f"- WireGuard: `{env['wireguard_go']}` (пользовательская реализация — та же, что в Android-приложении)")
-w("- Сеть: network namespaces на одной машине; между клиентом и сервером — мост `aether-labnet` (L2, потери/задержка/полоса, seed 42).")
+w("- Сеть: network namespaces на одной машине; между клиентом и сервером — мост `nyqorix-labnet` (L2, потери/задержка/полоса, seed 42).")
 w("- Потери применяются независимо в каждом направлении (итоговая потеря туда-обратно ≈ 2×p).")
 w("- Сервер делает NAT в отдельное пространство «интернет», где работает iperf3.")
 inner_cc = env.get("inner_tcp_cc")

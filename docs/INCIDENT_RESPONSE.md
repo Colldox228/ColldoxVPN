@@ -8,10 +8,10 @@
 
 ```bash
 date -u                                              # время начала
-sudo aetherctl status; sudo aetherctl sessions       # что сейчас подключено
-sudo aetherctl audit --limit 200 > audit-$(date +%s).txt
-sudo journalctl -u aether-node -u aether-control --since "-24h" > journal-$(date +%s).txt
-sudo /opt/aethervpn/current/deploy/backup.sh         # снимок текущего состояния
+sudo nyqctl status; sudo nyqctl sessions       # что сейчас подключено
+sudo nyqctl audit --limit 200 > audit-$(date +%s).txt
+sudo journalctl -u nyqorix-node -u nyqorix-control --since "-24h" > journal-$(date +%s).txt
+sudo /opt/nyqorix/current/deploy/backup.sh         # снимок текущего состояния
 ```
 
 Журналы не содержат ключей и токенов: строки с ключами и ссылками
@@ -19,22 +19,22 @@ sudo /opt/aethervpn/current/deploy/backup.sh         # снимок текуще
 
 ## 1. Потерян или украден телефон (утёк профиль)
 
-1. `sudo aetherctl device list`, найдите устройство.
-2. `sudo aetherctl device revoke <id> --reason "lost phone"`. Узлы закроют
+1. `sudo nyqctl device list`, найдите устройство.
+2. `sudo nyqctl device revoke <id> --reason "lost phone"`. Узлы закроют
    его сессии при следующей синхронизации (≤ 5 с).
-3. Проверьте, что сессий нет: `sudo aetherctl sessions`.
-4. Выдайте новый профиль на новое устройство: `sudo aetherctl device add "…"`.
+3. Проверьте, что сессий нет: `sudo nyqctl sessions`.
+4. Выдайте новый профиль на новое устройство: `sudo nyqctl device add "…"`.
 
 ## 2. Утёк токен администратора
 
 1. Отзовите токен: остановите control plane, удалите
-   `/etc/aethervpn/admin.token` и создайте новый:
+   `/etc/nyqorix/admin.token` и создайте новый:
    ```bash
-   sudo systemctl stop aether-control
-   sudo rm /etc/aethervpn/admin.token
-   sudo /opt/aethervpn/current/bin/aether-control --config /etc/aethervpn/control.toml init
-   sudo chown aethervpn: /etc/aethervpn/admin.token && sudo chmod 600 /etc/aethervpn/admin.token
-   sudo systemctl start aether-control
+   sudo systemctl stop nyqorix-control
+   sudo rm /etc/nyqorix/admin.token
+   sudo /opt/nyqorix/current/bin/nyqorix-control --config /etc/nyqorix/control.toml init
+   sudo chown nyqorix: /etc/nyqorix/admin.token && sudo chmod 600 /etc/nyqorix/admin.token
+   sudo systemctl start nyqorix-control
    ```
 2. Изучите журнал аудита: какие устройства добавлены или перевыпущены
    после утечки. Отзовите незнакомые.
@@ -44,9 +44,9 @@ sudo /opt/aethervpn/current/deploy/backup.sh         # снимок текуще
 ## 3. Утёк токен узла
 
 ```bash
-sudo aetherctl server rotate-token <server-id> --token-out /etc/aethervpn/node.token
-sudo chown aethervpn: /etc/aethervpn/node.token && sudo chmod 600 /etc/aethervpn/node.token
-sudo systemctl restart aether-node
+sudo nyqctl server rotate-token <server-id> --token-out /etc/nyqorix/node.token
+sudo chown nyqorix: /etc/nyqorix/node.token && sudo chmod 600 /etc/nyqorix/node.token
+sudo systemctl restart nyqorix-node
 ```
 
 С этим токеном можно было получить PSK WireGuard устройств этого сервера.
@@ -58,7 +58,7 @@ sudo systemctl restart aether-node
 Исходите из худшего: ключи сервера, токены и база скомпрометированы.
 
 1. Отключите сервер от сети или остановите службы:
-   `sudo systemctl stop aether-node aether-control`.
+   `sudo systemctl stop nyqorix-node nyqorix-control`.
 2. Сохраните журналы и образ диска для анализа (если это важно).
 3. Поднимите **новый** сервер с нуля (`install.sh`). **Не** восстанавливайте
    ключи сервера из копии: они могли утечь. Новый сервер получит новые
@@ -83,8 +83,8 @@ sudo systemctl restart aether-node
   'handshakes|refused|drop'`.
 * Ограничения частоты рукопожатий и Retry уже работают. Если атакующие
   адреса известны, заблокируйте их у провайдера или в отдельной таблице
-  nftables (таблицу `inet aethervpn` узел перезаписывает).
-* Подключённые клиенты WireGuard атакой рукопожатий AVP не затрагиваются.
+  nftables (таблицу `inet nyqorix` узел перезаписывает).
+* Подключённые клиенты WireGuard атакой рукопожатий NQX не затрагиваются.
 
 ## 7. Уязвимость в зависимости
 

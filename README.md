@@ -1,14 +1,17 @@
-# AetherVPN
+# Nyqorix VPN
 
 Собственный VPN: сервер для Linux VPS, Android-приложение, панель
-управления устройствами и экспериментальный протокол **AVP**.
+управления устройствами и экспериментальный протокол **Nyqorix Transport
+(NQX)**.
+
+Telegram: **Nyqorix Network** — [@Nyqorix_vpn](https://t.me/Nyqorix_vpn).
 
 * **Стабильная основа — WireGuard.** Проверенный протокол; сервер
   управляет им сам, приложение использует официальную библиотеку
   WireGuard для Android.
-* **Экспериментальный протокол — AVP** (AetherVPN Protocol). Работает
+* **Экспериментальный протокол — Nyqorix Transport (NQX).** Работает
   поверх QUIC (UDP) или TLS 1.3 (TCP) и использует только стандартную
-  криптографию. Спецификация — [AVP_SPEC.md](AVP_SPEC.md). По умолчанию
+  криптографию. Спецификация — [NQX_SPEC.md](NQX_SPEC.md). По умолчанию
   выключен, включается администратором и пользователем явно.
 
 > **Статус.** Система собрана и проверена автоматическими тестами,
@@ -30,34 +33,34 @@
 
 ```
  Android-приложение ──WireGuard (UDP 51820)──┐
- (Kotlin, Compose)  ──AVP/QUIC (UDP 8443)────┤      ┌────────────────────────────┐
-                    ──AVP/TLS  (TCP 8443)────┼────► │ aether-node (VPS)          │──► интернет (NAT)
- Linux-клиент (aether-client) ───────────────┘      │ WireGuard + AVP + nftables │
+ (Kotlin, Compose)  ──NQX/QUIC (UDP 8443)────┤      ┌────────────────────────────┐
+                    ──NQX/TLS  (TCP 8443)────┼────► │ nyqorix-node (VPS)         │──► интернет (NAT)
+ Linux-клиент (nyqorix-client) ──────────────┘      │ WireGuard + NQX + nftables │
                                                     └────────────┬───────────────┘
                                                       127.0.0.1  │ состояние / отчёты
                                                     ┌────────────▼───────────────┐
-                              aetherctl ──────────► │ aether-control             │ SQLite
+                                 nyqctl ──────────► │ nyqorix-control            │ SQLite
                                                     │ устройства, профили, API   │
                                                     └────────────────────────────┘
 ```
 
 | Каталог | Что внутри |
 |---|---|
-| `protocol/avp-proto` | формат сообщений AVP: кодирование, проверка, ICMP |
-| `protocol/avp-transport` | сессии AVP поверх QUIC (quinn) и TLS/TCP (rustls) |
+| `protocol/nqx-proto` | формат сообщений NQX: кодирование, проверка, ICMP |
+| `protocol/nqx-transport` | сессии NQX поверх QUIC (quinn) и TLS/TCP (rustls) |
 | `protocol/fuzz` | fuzzing парсеров (cargo-fuzz) |
-| `server/` | `aether-node`: движок сервера (WireGuard, AVP, nftables, метрики) |
-| `control-plane/` | `aether-control` (API, SQLite) и `aetherctl` (командная строка) |
-| `common/aether-common` | профили, ключи, общие типы API |
+| `server/` | `nyqorix-node`: движок сервера (WireGuard, NQX, nftables, метрики) |
+| `control-plane/` | `nyqorix-control` (API, SQLite) и `nyqctl` (командная строка) |
+| `common/nyqorix-common` | профили, ключи, общие типы API |
 | `common/netadapt` | выбор транспорта, повторы, диагностика (общая логика с Android) |
-| `clients/linux` | `aether-client`: Linux-клиент и диагностика |
-| `clients/android-native` | AVP для Android (Rust, JNI) |
+| `clients/linux` | `nyqorix-client`: Linux-клиент и диагностика |
+| `clients/android-native` | NQX для Android (Rust, JNI) |
 | `android/` | приложение (`app/`) и общая логика на Kotlin (`core/`) |
 | `deploy/` | установка, обновление, откат, резервные копии, службы systemd |
 | `tests/lab` | лабораторный стенд и сценарии |
 | `tests/deploy` | проверка установки на «чистом сервере» (контейнер с systemd) |
 | `tools/labnet` | эмулятор сети: потери, задержка, полоса, дубли, повторы |
-| `benchmarks/` | сравнение AVP и WireGuard, отчёты |
+| `benchmarks/` | сравнение NQX и WireGuard, отчёты |
 | `docs/` | руководства и справочники |
 
 ## Что уже проверено
@@ -66,11 +69,15 @@
 |---|---|
 | Rust: форматирование, clippy, 104 теста | проходят (локально и в CI) |
 | Kotlin core: общие тест-векторы с Rust | 18 тестов проходят |
-| Android APK (debug + release + lint) | собирается в CI с нативной библиотекой AVP |
-| Fuzzing парсеров AVP | 262 млн запусков без сбоев |
+| Android APK (debug + release + lint) | собирается в CI с нативной библиотекой NQX |
+| Fuzzing парсеров NQX | 262 млн запусков без сбоев |
 | Лабораторные сценарии (S1–S20) | 65 проверок пройдено, 0 провалено, 1 пропущена (IPv6 — локальное ядро без IPv6; в CI IPv6 проходит) |
 | Установка, обновление, откат, резервное копирование (systemd) | 27 проверок пройдено |
 | Зависимости: уязвимости и лицензии (cargo-deny) | без замечаний |
+
+> Эти прогоны и измерения выполнены до переименования проекта — под
+> прежними названиями AetherVPN и AVP (ALPN `avp/1`). Числа приведены без
+> изменений.
 
 Цифры производительности — в [benchmarks/](benchmarks/) и
 [TESTING.md](TESTING.md). Это лабораторные измерения на одной машине, не
@@ -81,7 +88,7 @@
 | Документ | О чём |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | компоненты, решения, порядок реализации |
-| [AVP_SPEC.md](AVP_SPEC.md) | спецификация протокола AVP |
+| [NQX_SPEC.md](NQX_SPEC.md) | спецификация протокола NQX |
 | [SECURITY.md](SECURITY.md) | принципы безопасности, как сообщить об уязвимости |
 | [TESTING.md](TESTING.md) | как запускать тесты, 18 обязательных сценариев, результаты |
 | [CHANGELOG.md](CHANGELOG.md) | история изменений |

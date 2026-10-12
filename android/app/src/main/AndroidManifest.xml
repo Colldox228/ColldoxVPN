@@ -10,7 +10,7 @@
 
     <!-- Profiles contain private keys: never back them up. -->
     <application
-        android:name=".AetherApp"
+        android:name=".NyqorixApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -18,7 +18,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Aether">
+        android:theme="@style/Theme.Nyqorix">
 
         <activity
             android:name=".MainActivity"
@@ -29,12 +29,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Profile links: aether://import/<data> -->
+            <!-- Profile links: nyqorix://import/<data> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="aether" android:host="import" />
+                <data android:scheme="nyqorix" android:host="import" />
             </intent-filter>
         </activity>
 
@@ -44,10 +44,10 @@
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation" />
 
-        <!-- Experimental AVP transport. The WireGuard library declares its own
+        <!-- Experimental NQX transport. The WireGuard library declares its own
              VpnService (GoBackend$VpnService), which also serves always-on VPN. -->
         <service
-            android:name=".vpn.AvpVpnService"
+            android:name=".vpn.NqxVpnService"
             android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>

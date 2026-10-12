@@ -1,6 +1,6 @@
 //! Runs the shared cross-language vectors in tests/vectors/netadapt.
 
-use aether_netadapt::{diagnose, CandidateKey, ProbeReport, Verdict};
+use nyqorix_netadapt::{diagnose, CandidateKey, ProbeReport, Verdict};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

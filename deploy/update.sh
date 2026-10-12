@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Updates AetherVPN to a new release with automatic rollback.
-#   sudo ./update.sh aethervpn-<version>-<arch>.tar.gz [--yes]
+# Updates Nyqorix VPN to a new release with automatic rollback.
+#   sudo ./update.sh nyqorix-<version>-<arch>.tar.gz [--yes]
 #
 # 1. verifies the archive checksum (<archive>.sha256 next to it, if present);
 # 2. checks that the new binaries run and accept the current configuration;
 # 3. makes a backup (database, keys, configuration);
-# 4. switches /opt/aethervpn/current, restarts the services;
+# 4. switches /opt/nyqorix/current, restarts the services;
 # 5. if the services are not healthy within 30 s, switches back.
 # Configuration files are never replaced by an update.
 
@@ -16,9 +16,9 @@ source "$DEPLOY_DIR/lib.sh"
 
 ARCHIVE=""
 for a in "$@"; do case "$a" in --yes|-y) ASSUME_YES=1 ;; *) ARCHIVE=$a ;; esac; done
-[ -n "$ARCHIVE" ] && [ -f "$ARCHIVE" ] || die "укажите архив релиза: $0 aethervpn-<версия>-<arch>.tar.gz"
+[ -n "$ARCHIVE" ] && [ -f "$ARCHIVE" ] || die "укажите архив релиза: $0 nyqorix-<версия>-<arch>.tar.gz"
 need_root
-[ -L "$PREFIX/current" ] || die "AetherVPN не установлен ($PREFIX/current нет) — используйте install.sh"
+[ -L "$PREFIX/current" ] || die "Nyqorix VPN не установлен ($PREFIX/current нет) — используйте install.sh"
 
 if [ -f "$ARCHIVE.sha256" ]; then
   (cd "$(dirname "$ARCHIVE")" && sha256sum -c --quiet "$(basename "$ARCHIVE").sha256") || die "контрольная сумма архива не совпадает"
@@ -32,17 +32,17 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tar -C "$work" -xzf "$ARCHIVE"
 src=$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -1)
-[ -f "$src/VERSION" ] || die "в архиве нет VERSION — это не релиз AetherVPN"
+[ -f "$src/VERSION" ] || die "в архиве нет VERSION — это не релиз Nyqorix VPN"
 NEW=$(cat "$src/VERSION")
 OLD=$(current_version)
 [ "$NEW" != "$OLD" ] || { ok "версия $NEW уже установлена"; exit 0; }
 
 step "Проверка новой версии $NEW"
-"$src/bin/aether-node" --version >/dev/null || die "новые бинарники не запускаются на этой машине"
-"$src/bin/aether-node" --config "$ETC/node.toml" check-config || die "новая версия не принимает текущий $ETC/node.toml — обновление отменено, ничего не изменено"
+"$src/bin/nyqorix-node" --version >/dev/null || die "новые бинарники не запускаются на этой машине"
+"$src/bin/nyqorix-node" --config "$ETC/node.toml" check-config || die "новая версия не принимает текущий $ETC/node.toml — обновление отменено, ничего не изменено"
 ok "конфигурация совместима"
 
-info "  Обновление $OLD → $NEW. Службы перезапустятся (WireGuard-клиенты переподключатся за секунды, AVP — автоматически)."
+info "  Обновление $OLD → $NEW. Службы перезапустятся (WireGuard-клиенты переподключатся за секунды, NQX — автоматически)."
 confirm "Обновить?" || exit 1
 
 step "Резервная копия перед обновлением"
@@ -64,10 +64,10 @@ switch_to() {
   systemctl daemon-reload
   # A crashing release trips systemd's restart rate limit; clear it so the
   # (re)started version is not refused.
-  systemctl reset-failed aether-control aether-node 2>/dev/null || true
-  systemctl restart aether-control
+  systemctl reset-failed nyqorix-control nyqorix-node 2>/dev/null || true
+  systemctl restart nyqorix-control
   wait_http http://127.0.0.1:7800/healthz 20 || return 1
-  systemctl restart aether-node
+  systemctl restart nyqorix-node
   wait_http "http://127.0.0.1:9810/health" 30 || return 1
 }
 if switch_to "$NEW"; then
@@ -75,7 +75,7 @@ if switch_to "$NEW"; then
   ok "работает версия $NEW"
 else
   warn "новая версия не запустилась — возвращаю $OLD"
-  journalctl -u aether-control -u aether-node -n 30 --no-pager || true
+  journalctl -u nyqorix-control -u nyqorix-node -n 30 --no-pager || true
   if switch_to "$OLD"; then
     die "обновление отменено, работает прежняя версия $OLD. Причина — в журнале выше."
   fi

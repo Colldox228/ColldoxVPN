@@ -1,0 +1,9 @@
+[Unit]
+Description=Nyqorix VPN encrypted backup (database, keys, configuration)
+After=nyqorix-control.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nyqorix/current/deploy/backup.sh --quiet
+Nice=10
+IOSchedulingClass=idle

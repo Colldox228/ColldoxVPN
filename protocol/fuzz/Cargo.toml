@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-avp-proto = { path = "../avp-proto" }
+nqx-proto = { path = "../nqx-proto" }
 
 [workspace]
 members = ["."]

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Shared helpers for the AetherVPN deployment scripts. Sourced, not executed.
+# Shared helpers for the Nyqorix VPN deployment scripts. Sourced, not executed.
 # shellcheck disable=SC2034  # variables are used by the sourcing scripts
 
 set -euo pipefail
 
-PREFIX="${AETHER_PREFIX:-/opt/aethervpn}"
-ETC="${AETHER_ETC:-/etc/aethervpn}"
-STATE="${AETHER_STATE:-/var/lib/aethervpn}"
-BACKUPS="${AETHER_BACKUPS:-/var/backups/aethervpn}"
-SVC_USER="${AETHER_USER:-aethervpn}"
-UNIT_DIR="${AETHER_UNIT_DIR:-/etc/systemd/system}"
-SYSCTL_FILE="${AETHER_SYSCTL_FILE:-/etc/sysctl.d/90-aethervpn.conf}"
-MODULES_FILE="${AETHER_MODULES_FILE:-/etc/modules-load.d/aethervpn.conf}"
-BINARIES=(aether-node aether-control aetherctl aether-client)
+PREFIX="${NYQORIX_PREFIX:-/opt/nyqorix}"
+ETC="${NYQORIX_ETC:-/etc/nyqorix}"
+STATE="${NYQORIX_STATE:-/var/lib/nyqorix}"
+BACKUPS="${NYQORIX_BACKUPS:-/var/backups/nyqorix}"
+SVC_USER="${NYQORIX_USER:-nyqorix}"
+UNIT_DIR="${NYQORIX_UNIT_DIR:-/etc/systemd/system}"
+SYSCTL_FILE="${NYQORIX_SYSCTL_FILE:-/etc/sysctl.d/90-nyqorix.conf}"
+MODULES_FILE="${NYQORIX_MODULES_FILE:-/etc/modules-load.d/nyqorix.conf}"
+BINARIES=(nyqorix-node nyqorix-control nyqctl nyqorix-client)
 
 ASSUME_YES=${ASSUME_YES:-0}
 DRY_RUN=${DRY_RUN:-0}

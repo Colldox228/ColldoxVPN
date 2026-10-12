@@ -1,6 +1,6 @@
 [package]
-name = "aether-android"
-description = "Experimental AVP transport for the Android app (JNI bridge to avp-transport)."
+name = "nyqorix-android"
+description = "Experimental NQX transport for the Android app (JNI bridge to nqx-transport)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-avp-proto.workspace = true
-avp-transport.workspace = true
+nqx-proto.workspace = true
+nqx-transport.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

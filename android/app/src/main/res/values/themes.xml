@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Aether" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/aether_background</item>
-        <item name="android:statusBarColor">@color/aether_background</item>
-        <item name="android:navigationBarColor">@color/aether_background</item>
+    <style name="Theme.Nyqorix" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nyqorix_background</item>
+        <item name="android:statusBarColor">@color/nyqorix_background</item>
+        <item name="android:navigationBarColor">@color/nyqorix_background</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

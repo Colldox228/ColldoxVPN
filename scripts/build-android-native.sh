@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the experimental AVP library (clients/android-native) for the APK.
-# Output: android/app/src/main/jniLibs/<abi>/libaether_android.so (gitignored).
+# Builds the experimental NQX library (clients/android-native) for the APK.
+# Output: android/app/src/main/jniLibs/<abi>/libnyqorix_android.so (gitignored).
 # Needs: Android NDK (ANDROID_NDK_HOME or $ANDROID_HOME/ndk/<ver>), cargo-ndk,
 #        rustup targets aarch64-linux-android armv7-linux-androideabi x86_64-linux-android.
 # Without this library the app still works with WireGuard only.
@@ -24,5 +24,5 @@ for a in $ABIS; do args+=(-t "$a"); done
 flag=(); [ "$PROFILE" = release ] && flag=(--release)
 cd "$ROOT"
 # minSdk of the app is 26 (Android 8.0).
-cargo ndk "${args[@]}" -P 26 -o android/app/src/main/jniLibs build -p aether-android --locked "${flag[@]}"
-ls -l android/app/src/main/jniLibs/*/libaether_android.so
+cargo ndk "${args[@]}" -P 26 -o android/app/src/main/jniLibs build -p nyqorix-android --locked "${flag[@]}"
+ls -l android/app/src/main/jniLibs/*/libnyqorix_android.so

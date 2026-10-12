@@ -9,9 +9,9 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use aether_common::api::{NodeHealth, ServerInfo, SessionReport};
-use aether_common::{Key32, Secret32};
 use anyhow::{anyhow, bail, Context, Result};
+use nyqorix_common::api::{NodeHealth, ServerInfo, SessionReport};
+use nyqorix_common::{Key32, Secret32};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +39,7 @@ const MIGRATIONS: &[&str] = &[
         addr_index INTEGER NOT NULL UNIQUE,
         wg_public_key TEXT NOT NULL UNIQUE,
         wg_psk TEXT NOT NULL,
-        avp_pin TEXT NOT NULL UNIQUE,
+        nqx_pin TEXT NOT NULL UNIQUE,
         created_at INTEGER NOT NULL,
         revoked_at INTEGER,
         revoke_reason TEXT,
@@ -104,7 +104,7 @@ pub struct DeviceRow {
     pub wg_public_key: Key32,
     #[serde(skip_serializing)]
     pub wg_psk: Option<Secret32>,
-    pub avp_pin: String,
+    pub nqx_pin: String,
     pub wg_probe_public_key: Option<Key32>,
     pub created_at: i64,
     pub revoked_at: Option<i64>,
@@ -141,7 +141,7 @@ pub struct NewDevice {
     pub name: String,
     pub wg_public_key: Key32,
     pub wg_psk: Secret32,
-    pub avp_pin: String,
+    pub nqx_pin: String,
     pub wg_probe_public_key: Option<Key32>,
 }
 
@@ -191,7 +191,7 @@ pub trait Store: Send + Sync {
         id: &str,
         wg_public_key: Key32,
         wg_psk: Secret32,
-        avp_pin: &str,
+        nqx_pin: &str,
         wg_probe_public_key: Option<Key32>,
     ) -> Result<DeviceRow>;
     fn purge_device(&self, id: &str) -> Result<bool>;
@@ -282,7 +282,7 @@ fn row_to_device(r: &rusqlite::Row<'_>, secrets: bool) -> rusqlite::Result<Devic
         } else {
             None
         },
-        avp_pin: r.get("avp_pin")?,
+        nqx_pin: r.get("nqx_pin")?,
         wg_probe_public_key: r
             .get::<_, Option<String>>("wg_probe_public_key")?
             .and_then(|k| Key32::from_base64(&k)),
@@ -509,8 +509,8 @@ impl Store for SqliteStore {
             bail!("no free tunnel addresses left");
         }
         tx.execute(
-            "INSERT INTO devices (id, name, addr_index, wg_public_key, wg_psk, avp_pin, created_at, wg_probe_public_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![d.id, d.name, idx, d.wg_public_key.to_base64(), d.wg_psk.to_base64(), d.avp_pin,
+            "INSERT INTO devices (id, name, addr_index, wg_public_key, wg_psk, nqx_pin, created_at, wg_probe_public_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![d.id, d.name, idx, d.wg_public_key.to_base64(), d.wg_psk.to_base64(), d.nqx_pin,
                 now(),
                 d.wg_probe_public_key.map(|k| k.to_base64())
             ],
@@ -561,14 +561,14 @@ impl Store for SqliteStore {
         id: &str,
         wg_public_key: Key32,
         wg_psk: Secret32,
-        avp_pin: &str,
+        nqx_pin: &str,
         wg_probe_public_key: Option<Key32>,
     ) -> Result<DeviceRow> {
         let c = self.conn.lock().unwrap();
         let tx = c.unchecked_transaction()?;
         let n = tx.execute(
-            "UPDATE devices SET wg_public_key = ?2, wg_psk = ?3, avp_pin = ?4, wg_probe_public_key = ?5, revoked_at = NULL, revoke_reason = NULL WHERE id = ?1",
-            params![id, wg_public_key.to_base64(), wg_psk.to_base64(), avp_pin, wg_probe_public_key.map(|k| k.to_base64())],
+            "UPDATE devices SET wg_public_key = ?2, wg_psk = ?3, nqx_pin = ?4, wg_probe_public_key = ?5, revoked_at = NULL, revoke_reason = NULL WHERE id = ?1",
+            params![id, wg_public_key.to_base64(), wg_psk.to_base64(), nqx_pin, wg_probe_public_key.map(|k| k.to_base64())],
         )?;
         if n == 0 {
             bail!("device '{id}' not found");
@@ -662,7 +662,7 @@ mod tests {
             name: id.into(),
             wg_public_key: Key32([b; 32]),
             wg_psk: Secret32::new([b; 32]),
-            avp_pin: format!("{b:02x}").repeat(32),
+            nqx_pin: format!("{b:02x}").repeat(32),
             wg_probe_public_key: Some(Key32([b ^ 0xff; 32])),
         }
     }

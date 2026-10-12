@@ -12,13 +12,13 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use aether_common::api::NodeReport;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use nyqorix_common::api::NodeReport;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -217,7 +217,7 @@ async fn patch_server(
     Json(b): Json<PatchServer>,
 ) -> ApiResult<impl IntoResponse> {
     if let Some(h) = &b.host {
-        if !aether_common::profile::valid_host(h) {
+        if !nyqorix_common::profile::valid_host(h) {
             return Err(ApiError(StatusCode::BAD_REQUEST, "invalid host".into()));
         }
     }

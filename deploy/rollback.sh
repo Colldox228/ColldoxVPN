@@ -36,18 +36,18 @@ ln -sfn "$PREFIX/releases/$TARGET" "$PREFIX/current.new"
 mv -T "$PREFIX/current.new" "$PREFIX/current"
 for u in "$PREFIX/current/deploy/systemd/"*; do install -m 0644 "$u" "$UNIT_DIR/"; done
 systemctl daemon-reload
-systemctl reset-failed aether-control aether-node 2>/dev/null || true
-systemctl restart aether-control
+systemctl reset-failed nyqorix-control nyqorix-node 2>/dev/null || true
+systemctl restart nyqorix-control
 if ! wait_http http://127.0.0.1:7800/healthz 20; then
-  if journalctl -u aether-control -n 20 --no-pager | grep -q "refusing to downgrade"; then
+  if journalctl -u nyqorix-control -n 20 --no-pager | grep -q "refusing to downgrade"; then
     BK=$(cat "$CUR_DIR/.pre-update-backup" 2>/dev/null || true)
     warn "база уже обновлена новой версией, старая версия не может её открыть."
     [ -n "$BK" ] && info "  Восстановите копию, сделанную перед обновлением: sudo $PREFIX/current/deploy/restore.sh $BK"
     info "  (изменения устройств после обновления будут потеряны) — или вернитесь на $CUR: sudo $0 $CUR"
     exit 1
   fi
-  die "control plane не запустился: journalctl -u aether-control -n 50"
+  die "control plane не запустился: journalctl -u nyqorix-control -n 50"
 fi
-systemctl restart aether-node
-wait_http "http://127.0.0.1:9810/health" 30 || die "узел не запустился: journalctl -u aether-node -n 50"
+systemctl restart nyqorix-node
+wait_http "http://127.0.0.1:9810/health" 30 || die "узел не запустился: journalctl -u nyqorix-node -n 50"
 ok "работает версия $TARGET"

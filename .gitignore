@@ -23,7 +23,7 @@ android/app/src/main/jniLibs/
 *.key
 *.pem
 *.token
-*.aether
+*.nyqorix
 secrets/
 /lab-run/
 benchmarks/results/raw/

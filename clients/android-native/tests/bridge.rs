@@ -1,4 +1,4 @@
-//! The Android bridge against a real AVP server on loopback. A Unix datagram
+//! The Android bridge against a real NQX server on loopback. A Unix datagram
 //! socketpair stands in for the VpnService TUN descriptor.
 
 use std::collections::HashMap;
@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use aether_android::bridge::{self, Protect, Tunnel};
-use avp_transport::packet_io::mem::{self, MemTunHandle};
-use avp_transport::*;
 use base64::Engine as _;
+use nqx_transport::packet_io::mem::{self, MemTunHandle};
+use nqx_transport::*;
+use nyqorix_android::bridge::{self, Protect, Tunnel};
 
 #[derive(Default)]
 struct MapRegistry(RwLock<HashMap<KeyPin, AuthDecision>>);
@@ -47,7 +47,7 @@ fn lab() -> Lab {
     let id = Identity::generate().unwrap();
     let registry = Arc::new(MapRegistry::default());
     let (t, tun) = mem::pair(64);
-    let server = AvpServer::bind(settings, &id, registry.clone(), Arc::new(t)).unwrap();
+    let server = NqxServer::bind(settings, &id, registry.clone(), Arc::new(t)).unwrap();
     let (tcp, udp) = (
         server.local_tcp_addr().unwrap(),
         server.local_addr().unwrap(),
@@ -64,7 +64,7 @@ fn lab() -> Lab {
 
 fn device(l: &Lab, octet: u8) -> String {
     let seed = [octet; 32];
-    let id = Identity::from_seed(&seed, "aether-device").unwrap();
+    let id = Identity::from_seed(&seed, "nyqorix-device").unwrap();
     l.registry.0.write().unwrap().insert(
         id.pin(),
         AuthDecision::Allow(DeviceGrant {

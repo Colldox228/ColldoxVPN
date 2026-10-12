@@ -1,8 +1,8 @@
-//! Experimental AVP transport for the Android app.
+//! Experimental NQX transport for the Android app.
 //!
-//! The Kotlin side (`org.aethervpn.app.vpn.NativeAvp`) owns every decision —
+//! The Kotlin side (`com.nyqorix.app.vpn.NativeNqx`) owns every decision —
 //! which server, when to retry, when to give up (shared `netadapt` logic).
-//! This library runs exactly one AVP session per handle:
+//! This library runs exactly one NQX session per handle:
 //!
 //! 1. `start(config)` connects and authenticates in the background;
 //! 2. `status()` reports `connecting` → `connected` (with the addresses from

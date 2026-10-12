@@ -1,12 +1,12 @@
 {
   "v": 1,
-  "provider": "AetherVPN",
+  "provider": "Nyqorix VPN",
   "device_id": "4f8e2a8e-0d3c-4bd3-9a51-1f0c3e9c2b10",
   "device_name": "Телефон Ани",
   "issued_at": 1760000000,
   "wg_private_key": "ERERERERERERERERERERERERERERERERERERERERERE=",
   "wg_preshared_key": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
-  "avp_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
+  "nqx_key_seed": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
   "wg_probe_key": "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY=",
   "dns": [
     "1.1.1.1",
@@ -32,7 +32,7 @@
         "mtu": 1420,
         "gateway": "10.66.0.1"
       },
-      "avp": {
+      "nqx": {
         "quic_port": 8443,
         "tls_port": 8443,
         "pins": [
@@ -51,13 +51,13 @@
         "ipv6": null,
         "mtu": 1280
       },
-      "avp": null
+      "nqx": null
     }
   ],
   "policy": {
     "allowed_transports": [
       "wireguard",
-      "avp-quic"
+      "nqx-quic"
     ],
     "allow_experimental": true
   }

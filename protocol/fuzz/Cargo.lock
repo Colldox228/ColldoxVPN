@@ -9,18 +9,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
-name = "avp-proto"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
 name = "avp-proto-fuzz"
 version = "0.0.0"
 dependencies = [
- "avp-proto",
  "libfuzzer-sys",
+ "nqx-proto",
 ]
 
 [[package]]
@@ -82,6 +75,13 @@ checksum = "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
 dependencies = [
  "arbitrary",
  "cc",
+]
+
+[[package]]
+name = "nqx-proto"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]

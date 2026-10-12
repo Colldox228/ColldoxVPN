@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AetherVPN"
+rootProject.name = "NyqorixVPN"
 // Pure-Kotlin logic shared with tests; builds standalone without the Android SDK.
 includeBuild("core")
 include(":app")

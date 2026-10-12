@@ -1,6 +1,6 @@
 [package]
-name = "aether-labnet"
-description = "Lab tools: L2 network impairment bridge (loss/delay/rate/duplication/replay) and AVP multi-client load generator."
+name = "nyqorix-labnet"
+description = "Lab tools: L2 network impairment bridge (loss/delay/rate/duplication/replay) and NQX multi-client load generator."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 rand.workspace = true
 tokio.workspace = true
-avp-transport.workspace = true
-avp-proto.workspace = true
-aether-common.workspace = true
+nqx-transport.workspace = true
+nqx-proto.workspace = true
+nyqorix-common.workspace = true
 tracing.workspace = true

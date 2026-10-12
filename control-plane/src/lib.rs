@@ -1,4 +1,4 @@
-//! AetherVPN control plane library (used by `aether-control` and `aetherctl`).
+//! Nyqorix VPN control plane library (used by `nyqorix-control` and `nyqctl`).
 
 pub mod client;
 pub mod config;

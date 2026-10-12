@@ -5,33 +5,37 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val appName = providers.gradleProperty("aether.appName").getOrElse("AetherVPN")
+val appName = providers.gradleProperty("nyqorix.appName").getOrElse("Nyqorix VPN")
+val telegramHandle = providers.gradleProperty("nyqorix.telegramHandle").getOrElse("Nyqorix_vpn")
+val telegramName = providers.gradleProperty("nyqorix.telegramName").getOrElse("Nyqorix Network")
 
 android {
-    namespace = "org.aethervpn.app"
+    namespace = "com.nyqorix.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = providers.gradleProperty("aether.applicationId").getOrElse("org.aethervpn.app")
+        applicationId = providers.gradleProperty("nyqorix.applicationId").getOrElse("com.nyqorix.vpn")
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.gradleProperty("aether.versionCode").getOrElse("1").toInt()
-        versionName = providers.gradleProperty("aether.versionName").getOrElse("0.1.0")
+        versionCode = providers.gradleProperty("nyqorix.versionCode").getOrElse("1").toInt()
+        versionName = providers.gradleProperty("nyqorix.versionName").getOrElse("0.1.0")
         resValue("string", "app_name", appName)
         buildConfigField("String", "PRODUCT_NAME", "\"$appName\"")
-        buildConfigField("int", "AVP_REVISION", "1")
+        buildConfigField("String", "TELEGRAM_HANDLE", "\"$telegramHandle\"")
+        buildConfigField("String", "TELEGRAM_NAME", "\"$telegramName\"")
+        buildConfigField("int", "NQX_REVISION", "1")
         buildConfigField("int", "PROFILE_VERSION", "1")
     }
 
     // Release signing from environment variables (CI secrets); unsigned otherwise.
-    val ksPath = System.getenv("AETHER_KEYSTORE")
+    val ksPath = System.getenv("NYQORIX_KEYSTORE")
     if (ksPath != null) {
         signingConfigs {
             create("release") {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("AETHER_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("AETHER_KEY_ALIAS")
-                keyPassword = System.getenv("AETHER_KEY_PASSWORD")
+                storePassword = System.getenv("NYQORIX_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("NYQORIX_KEY_ALIAS")
+                keyPassword = System.getenv("NYQORIX_KEY_PASSWORD")
             }
         }
     }
@@ -56,7 +60,7 @@ android {
     }
 
     packaging {
-        // wireguard-go and the optional AVP library are loaded with System.loadLibrary.
+        // wireguard-go and the optional NQX library are loaded with System.loadLibrary.
         jniLibs { useLegacyPackaging = true }
     }
 
@@ -68,7 +72,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("org.aethervpn:core:0.1.0")
+    implementation("com.nyqorix:core:0.1.0")
 
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

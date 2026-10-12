@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# AetherVPN health check: services, local endpoints, interfaces, firewall
+# Nyqorix VPN health check: services, local endpoints, interfaces, firewall
 # table, forwarding, disk space, certificate-free key files.
 #   sudo ./healthcheck.sh [--quiet] [--json]
 # Exit code 0 = healthy, 1 = problems found (also written to the journal by
-# aether-healthcheck.timer).
+# nyqorix-healthcheck.timer).
 
 # shellcheck source-path=SCRIPTDIR
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,7 +17,7 @@ problems=() oks=()
 good() { oks+=("$1"); }
 bad() { problems+=("$1"); }
 
-for s in aether-control aether-node; do
+for s in nyqorix-control nyqorix-node; do
   if systemctl is-active --quiet "$s"; then good "служба $s работает"; else bad "служба $s не работает (journalctl -u $s -n 50)"; fi
 done
 
@@ -26,7 +26,7 @@ if curl -fsS --max-time 3 http://127.0.0.1:7800/healthz >/dev/null 2>&1; then go
 h=$(node_health)
 if [ -n "$h" ]; then
   good "узел отвечает"
-  for k in wireguard avp; do
+  for k in wireguard nqx; do
     v=$(printf '%s' "$h" | sed -n "s/.*\"$k\":\"\([^\"]*\)\".*/\1/p")
     [ -z "$v" ] || [ "$v" = ok ] || bad "$k: $v"
   done
@@ -38,7 +38,7 @@ fi
 
 if [ -f "$ETC/node.toml" ]; then
   if grep -q '^manage = true' "$ETC/node.toml"; then
-    if nft list table inet aethervpn >/dev/null 2>&1; then good "таблица nftables aethervpn на месте"; else bad "нет таблицы nftables inet aethervpn"; fi
+    if nft list table inet nyqorix >/dev/null 2>&1; then good "таблица nftables nyqorix на месте"; else bad "нет таблицы nftables inet nyqorix"; fi
   fi
   if grep -A2 '^\[wireguard\]' "$ETC/node.toml" | grep -q 'enabled = true'; then
     ip link show wg0 >/dev/null 2>&1 && good "интерфейс wg0 есть" || bad "нет интерфейса wg0"
@@ -55,7 +55,7 @@ done
 avail=$(df -Pk "$STATE" 2>/dev/null | awk 'NR==2{print $4}')
 [ -n "$avail" ] && [ "$avail" -lt 262144 ] && bad "мало места на диске для $STATE: $((avail / 1024)) МБ"
 
-last=$(find "$BACKUPS" -name 'aethervpn-*.tar*' -mtime -2 2>/dev/null | head -1)
+last=$(find "$BACKUPS" -name 'nyqorix-*.tar*' -mtime -2 2>/dev/null | head -1)
 [ -n "$last" ] && good "свежая резервная копия есть" || bad "нет резервной копии за последние 2 дня ($BACKUPS)"
 
 if [ $JSON = 1 ]; then

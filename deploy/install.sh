@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AetherVPN server installer for Ubuntu 22.04 / 24.04 LTS.
+# Nyqorix VPN server installer for Ubuntu 22.04 / 24.04 LTS.
 #
 #   sudo ./install.sh [options]          (from an unpacked release directory)
 #
@@ -13,7 +13,7 @@
 #   --server-id ID       short id of this server (default: hostname)
 #   --server-name NAME   display name (default: same as id)
 #   --country CC         two-letter country code shown in the app
-#   --experimental       allow the experimental AVP protocol in new profiles
+#   --experimental       allow the experimental NQX protocol in new profiles
 #   --configure-firewall also add the needed ufw rules (otherwise only printed)
 #   --no-start           install but do not start the services
 #   --dry-run            show what would be done, change nothing
@@ -58,7 +58,7 @@ for b in "${BINARIES[@]}"; do
   [ -x "$RELEASE_DIR/bin/$b" ] || die "нет $RELEASE_DIR/bin/$b — запускайте install.sh из распакованного релиза (scripts/release.sh)."
 done
 ok "релиз $VERSION ($(uname -m))"
-"$RELEASE_DIR/bin/aether-node" --version >/dev/null 2>&1 || die "бинарники не запускаются на этой машине (другая архитектура?)."
+"$RELEASE_DIR/bin/nyqorix-node" --version >/dev/null 2>&1 || die "бинарники не запускаются на этой машине (другая архитектура?)."
 
 for t in ip ss curl; do command -v "$t" >/dev/null || die "нет утилиты $t"; done
 
@@ -86,24 +86,24 @@ WG_MODULE=1
 # Loaded already (/sys/module) or loadable (modprobe -n).
 if [ ! -d /sys/module/wireguard ] && ! modprobe -n wireguard 2>/dev/null; then
   WG_MODULE=0
-  warn "модуль ядра wireguard недоступен — WireGuard не запустится (AVP будет работать)."
+  warn "модуль ядра wireguard недоступен — WireGuard не запустится (NQX будет работать)."
 fi
 
 # Ports: refuse to take ports somebody else uses.
 port_busy() { ss -H -l -n "$1" "sport = :$2" 2>/dev/null | grep -q .; }
-ours_running() { systemctl is-active --quiet aether-node 2>/dev/null; }
+ours_running() { systemctl is-active --quiet nyqorix-node 2>/dev/null; }
 conflicts=()
 if ! ours_running; then
   port_busy -u 51820 && conflicts+=("UDP 51820 (WireGuard)")
-  port_busy -u 8443 && conflicts+=("UDP 8443 (AVP/QUIC)")
-  port_busy -t 8443 && conflicts+=("TCP 8443 (AVP/TLS)")
+  port_busy -u 8443 && conflicts+=("UDP 8443 (NQX/QUIC)")
+  port_busy -t 8443 && conflicts+=("TCP 8443 (NQX/TLS)")
   port_busy -t 9810 && conflicts+=("TCP 127.0.0.1:9810 (метрики)")
 fi
-if ! systemctl is-active --quiet aether-control 2>/dev/null; then
+if ! systemctl is-active --quiet nyqorix-control 2>/dev/null; then
   port_busy -t 7800 && conflicts+=("TCP 127.0.0.1:7800 (админ-API)")
   port_busy -t 7801 && conflicts+=("TCP 127.0.0.1:7801 (API узлов)")
 fi
-for i in wg0 avp0; do
+for i in wg0 nqx0; do
   if ip link show "$i" >/dev/null 2>&1 && ! ours_running && [ ! -f "$ETC/node.toml" ]; then
     conflicts+=("сетевой интерфейс $i уже существует (другой VPN?)")
   fi
@@ -127,8 +127,8 @@ fi
 if command -v docker >/dev/null && iptables -S FORWARD 2>/dev/null | grep -q -- "-P FORWARD DROP"; then
   FW_NOTES+=("Docker установил политику FORWARD DROP в iptables: VPN-трафик будет заблокирован, пока не добавлено правило DOCKER-USER (см. docs/OPERATIONS.md).")
 fi
-if nft list ruleset 2>/dev/null | grep -v "table inet aethervpn" | grep -q "hook forward.*policy drop"; then
-  FW_NOTES+=("В nftables есть цепочка forward с политикой drop (не наша): разрешите пересылку для wg0/avp0 → $EGRESS.")
+if nft list ruleset 2>/dev/null | grep -v "table inet nyqorix" | grep -q "hook forward.*policy drop"; then
+  FW_NOTES+=("В nftables есть цепочка forward с политикой drop (не наша): разрешите пересылку для wg0/nqx0 → $EGRESS.")
 fi
 
 # /dev/net/tun must be usable by the service user (Ubuntu default: 0666).
@@ -138,7 +138,7 @@ if [ -e /dev/net/tun ] && [ "$(stat -c %a /dev/net/tun | cut -c3)" != 6 ]; then 
 # Sysctl: forwarding. With IPv6 forwarding on, Linux ignores router
 # advertisements unless accept_ra=2 — set it first so the server does not
 # lose its own IPv6 default route.
-SYSCTL_CONTENT="# AetherVPN: packet forwarding for VPN clients (installed by deploy/install.sh)
+SYSCTL_CONTENT="# Nyqorix VPN: packet forwarding for VPN clients (installed by deploy/install.sh)
 net.ipv4.ip_forward = 1
 # Large UDP buffers for the tunnels.
 net.core.rmem_max = 7340032
@@ -167,16 +167,16 @@ cat <<PLAN
   Настройки и ключи:   $ETC (существующие файлы не перезаписываются)
   Данные:              $STATE (база устройств)
   Служебный пользователь: $SVC_USER (без root; только CAP_NET_ADMIN для узла)
-  Службы:              aether-control, aether-node (+ ежедневная резервная копия, проверка здоровья)
-  Порты в интернет:    $([ $WG_MODULE = 1 ] && echo "51820/udp (WireGuard), ")8443/udp (AVP/QUIC), 8443/tcp (AVP/TLS)
+  Службы:              nyqorix-control, nyqorix-node (+ ежедневная резервная копия, проверка здоровья)
+  Порты в интернет:    $([ $WG_MODULE = 1 ] && echo "51820/udp (WireGuard), ")8443/udp (NQX/QUIC), 8443/tcp (NQX/TLS)
   Только локально:     127.0.0.1:7800 (админ-API), 127.0.0.1:7801, 127.0.0.1:9810
   IPv6 для клиентов:   $([ "$IPV6_EGRESS" = true ] && echo "да" || echo "нет (IPv6 клиентов блокируется, без утечек)")
-  Экспериментальный AVP в новых профилях: $([ $EXPERIMENTAL = 1 ] && echo "разрешён" || echo "выключен")
+  Экспериментальный NQX в новых профилях: $([ $EXPERIMENTAL = 1 ] && echo "разрешён" || echo "выключен")
 
   Изменения сетевых настроек системы:
     • $SYSCTL_FILE — включает пересылку пакетов (ip_forward$([ "$IPV6_EGRESS" = true ] && echo ", IPv6 forwarding"))$([ $NEED_RA = 1 ] && echo "
       и accept_ra=2 на $EGRESS, чтобы сервер не потерял свой IPv6-маршрут")
-    • nftables: отдельная таблица «inet aethervpn» (NAT и пересылка только для VPN-сетей).
+    • nftables: отдельная таблица «inet nyqorix» (NAT и пересылка только для VPN-сетей).
       Другие таблицы и правила (ufw, firewalld, docker) не изменяются.
     • $MODULES_FILE — загрузка модуля wireguard при старте.
 PLAN
@@ -200,7 +200,7 @@ command -v sqlite3 >/dev/null || missing+=(sqlite3)
 command -v gpg >/dev/null || missing+=(gnupg)
 if [ ${#missing[@]} -gt 0 ]; then
   info "  будут установлены: ${missing[*]}"
-  log=/var/log/aethervpn-install.log
+  log=/var/log/nyqorix-install.log
   run apt-get update -qq >>"$log" 2>&1 || die "apt-get update не удался (см. $log)"
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing[@]}" >>"$log" 2>&1 ||
     die "не удалось установить ${missing[*]} (см. $log)"
@@ -229,7 +229,7 @@ fi
 run chown -R root:root "$DEST"
 run ln -sfn "$DEST" "$PREFIX/current.new"
 run mv -T "$PREFIX/current.new" "$PREFIX/current"
-for b in aetherctl aether-node aether-control; do run ln -sfn "$PREFIX/current/bin/$b" "/usr/local/bin/$b"; done
+for b in nyqctl nyqorix-node nyqorix-control; do run ln -sfn "$PREFIX/current/bin/$b" "/usr/local/bin/$b"; done
 ok "$PREFIX/current → $VERSION"
 
 step "Настройки"
@@ -254,7 +254,7 @@ if [ ! -f "$ETC/node.toml" ]; then
 else
   ok "оставлен существующий $ETC/node.toml"
 fi
-run "$PREFIX/current/bin/aether-node" --config "$ETC/node.toml" check-config
+run "$PREFIX/current/bin/nyqorix-node" --config "$ETC/node.toml" check-config
 
 step "Сетевые настройки ядра"
 printf '%s\n' "$SYSCTL_CONTENT" | write_file "$SYSCTL_FILE" 0644 root:root
@@ -269,7 +269,7 @@ fi
 echo wireguard | write_file "$MODULES_FILE" 0644 root:root
 if [ $WG_MODULE = 1 ] && [ ! -d /sys/module/wireguard ]; then run modprobe wireguard; fi
 if [ $TUN_FIX = 1 ]; then
-  echo "KERNEL==\"tun\", GROUP=\"$SVC_USER\", MODE=\"0660\"" | write_file /etc/udev/rules.d/60-aethervpn-tun.rules 0644 root:root
+  echo "KERNEL==\"tun\", GROUP=\"$SVC_USER\", MODE=\"0660\"" | write_file /etc/udev/rules.d/60-nyqorix-tun.rules 0644 root:root
   run chgrp "$SVC_USER" /dev/net/tun
   run chmod 0660 /dev/net/tun
 fi
@@ -277,35 +277,35 @@ ok "пересылка включена$([ $WG_MODULE = 1 ] && echo ", моду�
 
 step "Ключи и токены (создаются один раз, права 0600)"
 secure() { for f in "$@"; do [ -e "$f" ] && run chown "$SVC_USER:$SVC_USER" "$f" && run chmod 0600 "$f"; done; return 0; }
-run "$PREFIX/current/bin/aether-control" --config "$ETC/control.toml" init
+run "$PREFIX/current/bin/nyqorix-control" --config "$ETC/control.toml" init
 secure "$ETC/admin.token"
 run chown -R "$SVC_USER:$SVC_USER" "$STATE"
-run "$PREFIX/current/bin/aether-node" --config "$ETC/node.toml" init-keys
+run "$PREFIX/current/bin/nyqorix-node" --config "$ETC/node.toml" init-keys
 run chown -R "$SVC_USER:$SVC_USER" "$ETC/keys"
 ok "ключи сервера: $ETC/keys"
 
 step "Службы systemd"
-for u in aether-control.service aether-node.service aether-backup.service aether-backup.timer aether-healthcheck.service aether-healthcheck.timer; do
+for u in nyqorix-control.service nyqorix-node.service nyqorix-backup.service nyqorix-backup.timer nyqorix-healthcheck.service nyqorix-healthcheck.timer; do
   write_file "$UNIT_DIR/$u" 0644 root:root <"$DEPLOY_DIR/systemd/$u"
 done
 run systemctl daemon-reload
-run systemctl enable --quiet aether-control.service aether-node.service aether-backup.timer aether-healthcheck.timer
+run systemctl enable --quiet nyqorix-control.service nyqorix-node.service nyqorix-backup.timer nyqorix-healthcheck.timer
 
 if [ $START = 1 ]; then
-  run systemctl restart aether-control.service
+  run systemctl restart nyqorix-control.service
   if [ "$DRY_RUN" = 0 ]; then
-    wait_http "http://127.0.0.1:7800/healthz" 20 || die "control plane не запустился: journalctl -u aether-control -n 50"
+    wait_http "http://127.0.0.1:7800/healthz" 20 || die "control plane не запустился: journalctl -u nyqorix-control -n 50"
   fi
   if [ ! -f "$ETC/node.token" ]; then
     args=(--id "$SERVER_ID" --name "$SERVER_NAME" --host "$PUBLIC_HOST" --token-out "$ETC/node.token")
     [ -n "$COUNTRY" ] && args+=(--country "$COUNTRY")
-    run "$PREFIX/current/bin/aetherctl" --token-file "$ETC/admin.token" server add "${args[@]}"
+    run "$PREFIX/current/bin/nyqctl" --token-file "$ETC/admin.token" server add "${args[@]}"
     secure "$ETC/node.token"
   fi
-  run systemctl restart aether-node.service
-  run systemctl start aether-backup.timer aether-healthcheck.timer
+  run systemctl restart nyqorix-node.service
+  run systemctl start nyqorix-backup.timer nyqorix-healthcheck.timer
   if [ "$DRY_RUN" = 0 ]; then
-    wait_http "http://127.0.0.1:9810/health" 30 || die "узел не запустился: journalctl -u aether-node -n 50"
+    wait_http "http://127.0.0.1:9810/health" 30 || die "узел не запустился: journalctl -u nyqorix-node -n 50"
   fi
   run touch "$DEST/.ok"
   ok "службы запущены"
@@ -313,14 +313,14 @@ if [ $START = 1 ]; then
     "$DEPLOY_DIR/backup.sh" --quiet && ok "первая резервная копия: $(cat "$BACKUPS/LATEST")"
   fi
 else
-  warn "службы не запущены (--no-start). Запуск: systemctl start aether-control aether-node"
+  warn "службы не запущены (--no-start). Запуск: systemctl start nyqorix-control nyqorix-node"
 fi
 
 # --------------------------------------------------------------- firewall --
 if [ $UFW_ACTIVE = 1 ]; then
   step "ufw"
   UFW_CMDS=("ufw allow 51820/udp" "ufw allow 8443/udp" "ufw allow 8443/tcp"
-            "ufw route allow in on wg0 out on $EGRESS" "ufw route allow in on avp0 out on $EGRESS")
+            "ufw route allow in on wg0 out on $EGRESS" "ufw route allow in on nqx0 out on $EGRESS")
   if [ $CONFIGURE_FW = 1 ] && confirm "Добавить правила ufw: ${UFW_CMDS[*]}?"; then
     for c in "${UFW_CMDS[@]}"; do read -r -a argv <<<"$c"; run "${argv[@]}"; done
     ok "правила ufw добавлены"
@@ -338,9 +338,9 @@ cat <<DONE
 
 ${C_GRN}Готово.${C_RST} Дальше:
   1. Добавьте устройство и покажите QR-код для приложения:
-       sudo aetherctl device add "Мой телефон"
+       sudo nyqctl device add "Мой телефон"
   2. В приложении: «Добавить профиль» → «Сканировать».
-  Состояние:  sudo aetherctl status      Журналы: journalctl -u aether-node -u aether-control
+  Состояние:  sudo nyqctl status      Журналы: journalctl -u nyqorix-node -u nyqorix-control
   Обновление: sudo $PREFIX/current/deploy/update.sh <релиз.tar.gz>
   Резервная копия: sudo $PREFIX/current/deploy/backup.sh
 DONE

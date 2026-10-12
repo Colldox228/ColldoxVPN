@@ -1,8 +1,8 @@
 //! Feeds arbitrary bytes through the incremental stream decoder exactly as the
 //! TLS/TCP binding does, checking that consumption is always bounded.
 #![no_main]
-use avp_proto::{decode_record, Binding};
 use libfuzzer_sys::fuzz_target;
+use nqx_proto::{decode_record, Binding};
 
 fuzz_target!(|data: &[u8]| {
     for binding in [Binding::Stream, Binding::Quic] {

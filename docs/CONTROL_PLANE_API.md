@@ -1,13 +1,13 @@
 # Control plane API
 
-Control plane (`aether-control`) хранит устройства и серверы, выдаёт
+Control plane (`nyqorix-control`) хранит устройства и серверы, выдаёт
 профили, раздаёт узлам их состояние и принимает от узлов отчёты (сессии,
 здоровье). Слушает два **раздельных** HTTP-интерфейса:
 
 | Интерфейс | По умолчанию | Кто пользуется | Аутентификация |
 |---|---|---|---|
-| Админ-API | `127.0.0.1:7800` | `aetherctl`, администратор | `Authorization: Bearer <admin token>` |
-| API узлов | `127.0.0.1:7801` | `aether-node` | `Authorization: Bearer <node token>` (свой у каждого сервера) |
+| Админ-API | `127.0.0.1:7800` | `nyqctl`, администратор | `Authorization: Bearer <admin token>` |
+| API узлов | `127.0.0.1:7801` | `nyqorix-node` | `Authorization: Bearer <node token>` (свой у каждого сервера) |
 
 Оба интерфейса по умолчанию доступны **только с самого сервера**.
 VPN-трафик проходит через другие порты (51820/udp, 8443) и к этим
@@ -29,8 +29,8 @@ WireGuard-туннель управления, но **никогда публи�
 * Тело запроса админ-API — до 64 КиБ, API узлов — до 8 МиБ.
 * Ответы с профилями помечены `Cache-Control: no-store`.
 * Все изменения записываются в журнал аудита (`GET /admin/v1/audit`).
-* Файл токена должен иметь права 0600, иначе `aetherctl` и
-  `aether-control` откажутся его читать.
+* Файл токена должен иметь права 0600, иначе `nyqctl` и
+  `nyqorix-control` откажутся его читать.
 
 ## Админ-API (`/admin/v1`)
 
@@ -58,7 +58,7 @@ WireGuard-туннель управления, но **никогда публи�
 
 | Метод и путь | Описание |
 |---|---|
-| `GET /state?known_revision=N` | состояние для узла: `{"revision","server_id","devices":[{id,name,addr_index,wg_public_key,wg_preshared_key,avp_pin,wg_probe_public_key?,revoked}]}`. Если ревизия не изменилась — `304`. |
+| `GET /state?known_revision=N` | состояние для узла: `{"revision","server_id","devices":[{id,name,addr_index,wg_public_key,wg_preshared_key,nqx_pin,wg_probe_public_key?,revoked}]}`. Если ревизия не изменилась — `304`. |
 | `POST /report` | отчёт узла: `{"server_id","applied_revision","uptime_s","info","sessions","health"}`. Токен другого сервера → `403`. |
 
 Узел **тянет** состояние сам (опрос раз в `poll_interval_s`, по умолчанию

@@ -1,4 +1,4 @@
-//! `aether-client connect`: AVP tunnel with automatic reconnection driven by
+//! `nyqorix-client connect`: NQX tunnel with automatic reconnection driven by
 //! the Network Adaptation supervisor.
 
 use std::io::Write;
@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use aether_common::tun::TunConfig;
-use aether_common::{Profile, TransportKind};
-use aether_netadapt::{
+use nqx_proto::RetryClass;
+use nqx_transport::{AnySession, Binding, ClientSettings, Congestion, Identity, SessionEnd};
+use nyqorix_common::tun::TunConfig;
+use nyqorix_common::{Profile, TransportKind};
+use nyqorix_netadapt::{
     Action, BackoffPolicy, CandidateKey, Event, FailureKind, Preferences, StopReason, Supervisor,
 };
-use avp_proto::RetryClass;
-use avp_transport::{AnySession, Binding, ClientSettings, Congestion, Identity, SessionEnd};
 use serde::Serialize;
 use tracing::{info, warn};
 
@@ -60,8 +60,8 @@ fn now_ms(start: Instant) -> u64 {
 
 fn binding_of(t: &str) -> Option<(Binding, TransportKind)> {
     match t {
-        "avp-quic" => Some((Binding::Quic, TransportKind::AvpQuic)),
-        "avp-tls" => Some((Binding::Tls, TransportKind::AvpTls)),
+        "nqx-quic" => Some((Binding::Quic, TransportKind::NqxQuic)),
+        "nqx-tls" => Some((Binding::Tls, TransportKind::NqxTls)),
         _ => None,
     }
 }
@@ -69,15 +69,15 @@ fn binding_of(t: &str) -> Option<(Binding, TransportKind)> {
 /// Exit codes: 0 = stopped by user, 2 = permanent failure, 3 = gave up.
 pub async fn run(opts: ConnectOpts) -> i32 {
     let p = &opts.profile;
-    let identity = match Identity::from_seed(p.avp_key_seed.expose(), "aether-device") {
+    let identity = match Identity::from_seed(p.nqx_key_seed.expose(), "nyqorix-device") {
         Ok(i) => i,
         Err(e) => {
-            eprintln!("Invalid AVP key in profile: {e}");
+            eprintln!("Invalid NQX key in profile: {e}");
             return 2;
         }
     };
     if !p.policy.allow_experimental {
-        eprintln!("This profile does not allow the experimental AVP transport (policy.allow_experimental = false).");
+        eprintln!("This profile does not allow the experimental NQX transport (policy.allow_experimental = false).");
         return 2;
     }
     let mut candidates = Vec::new();
@@ -97,7 +97,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
     }
     if candidates.is_empty() {
         eprintln!(
-            "No AVP endpoints usable with this profile (check --server and the profile policy)."
+            "No NQX endpoints usable with this profile (check --server and the profile policy)."
         );
         return 2;
     }
@@ -142,7 +142,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                         2
                     }
                     StopReason::GaveUp { last } | StopReason::NoCandidates { last } => {
-                        eprintln!("Gave up after repeated failures (last: {last:?}). Run `aether-client probe` for a diagnosis.");
+                        eprintln!("Gave up after repeated failures (last: {last:?}). Run `nyqorix-client probe` for a diagnosis.");
                         3
                     }
                 };
@@ -181,10 +181,10 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                     continue;
                 };
                 let server = p.server(&key.server_id).expect("candidate from profile");
-                let avp = server.avp.as_ref().expect("AVP endpoint");
+                let nqx = server.nqx.as_ref().expect("NQX endpoint");
                 let port = match kind {
-                    TransportKind::AvpQuic => avp.quic_port,
-                    _ => avp.tls_port,
+                    TransportKind::NqxQuic => nqx.quic_port,
+                    _ => nqx.tls_port,
                 }
                 .expect("port present");
                 let addr = match resolve(&server.host, port).await {
@@ -203,21 +203,21 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                     }
                 };
                 let mut cs = ClientSettings::new(addr, pins_of(server));
-                cs.want_ipv6 = aether_common::ipv6_supported();
+                cs.want_ipv6 = nyqorix_common::ipv6_supported();
                 cs.requested_mtu = opts.mtu;
                 cs.quic.congestion = opts.congestion;
                 info!(server = %server.name, transport = %key.transport, %addr, "connecting");
                 let started = Instant::now();
                 let sess = tokio::select! {
                     _ = &mut stop_signal => { action = sup.handle(Event::Stop, now_ms(clock), 0.0); continue; }
-                    r = avp_transport::connect_any(binding, &cs, &identity, None) => r,
+                    r = nqx_transport::connect_any(binding, &cs, &identity, None) => r,
                 };
                 let sess = match sess {
                     Ok(s) => s,
                     Err(e) => {
                         warn!(error = %e, "connection failed");
                         let mut retry_after_ms = match &e {
-                            avp_transport::ConnectError::Rejected { retry_after, .. } => {
+                            nqx_transport::ConnectError::Rejected { retry_after, .. } => {
                                 retry_after.map(|d| d.as_millis() as u64)
                             }
                             _ => None,
@@ -226,7 +226,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                             .duration_since(UNIX_EPOCH)
                             .unwrap_or_default()
                             .as_secs();
-                        let kind = aether_netadapt::classify_auth_failure(
+                        let kind = nyqorix_netadapt::classify_auth_failure(
                             connect_error_kind(&e),
                             p.issued_at,
                             unix_now,
@@ -266,7 +266,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                         ipv4: hello.ipv4,
                         ipv6: hello.ipv6,
                     };
-                    match aether_common::tun::create(&cfg) {
+                    match nyqorix_common::tun::create(&cfg) {
                         Ok(dev) => tun = Some(Arc::new(dev)),
                         Err(e) => {
                             eprintln!("Cannot create TUN device '{}': {e} (root or CAP_NET_ADMIN required)", opts.tun_name);
@@ -359,7 +359,7 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                                 local_src = src;
                                 if let AnySession::Quic(_) = &sess {
                                     let bind: SocketAddr = if addr.is_ipv4() { "0.0.0.0:0".parse().unwrap() } else { "[::]:0".parse().unwrap() };
-                                    match avp_transport::net::bind_udp(bind) {
+                                    match nqx_transport::net::bind_udp(bind) {
                                         Ok(sock) => { let _ = sess.rebind(sock); }
                                         Err(e) => warn!(error = %e, "rebind"),
                                     }

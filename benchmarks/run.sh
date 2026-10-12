@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# AetherVPN benchmark: WireGuard vs AVP (QUIC cubic/bbr, TLS) on the same lab
+# Nyqorix VPN benchmark: WireGuard vs NQX (QUIC cubic/bbr, TLS) on the same lab
 # hardware, path and impairment settings. Writes JSON lines + a report.
 #
 #   sudo benchmarks/run.sh            # full matrix (~20 min)
 #   QUICK=1 sudo benchmarks/run.sh    # shorter runs
 #
 # What is compared: userspace WireGuard (wireguard-go — the engine used by the
-# Android app) against AVP, both through the same L2 impairment bridge.
+# Android app) against NQX, both through the same L2 impairment bridge.
 # Kernel WireGuard on a real VPS is faster than wireguard-go; see REPORT.md.
 
 source "$(dirname "${BASH_SOURCE[0]}")/../tests/lab/lib.sh"
@@ -17,13 +17,13 @@ OUT="$RESULTS/bench.jsonl"
 DUR=${DUR:-10}
 [ "${QUICK:-0}" = 1 ] && DUR=4
 LOSSES=${LOSSES:-"0 1 3 5"}
-TRANSPORTS=${TRANSPORTS:-"wireguard avp-quic:cubic avp-quic:bbr avp-tls"}
+TRANSPORTS=${TRANSPORTS:-"wireguard nqx-quic:cubic nqx-quic:bbr nqx-tls"}
 SECTIONS=${SECTIONS:-"clean wan mtu"}
 
 cpu_of() { local t=0; for p in "$@"; do t=$(awk -v a="$t" -v b="$(cpu_seconds "$p")" 'BEGIN{print a+b}'); done; echo "$t"; }
 
 # Processes doing the tunnel work on each side.
-client_pids() { case $1 in wireguard) pid_of wgc ;; *) pid_of avpc ;; esac; }
+client_pids() { case $1 in wireguard) pid_of wgc ;; *) pid_of nqxc ;; esac; }
 server_pids() { case $1 in wireguard) pid_of wgs ;; *) pid_of node ;; esac; }
 
 iperf_run() {
@@ -60,12 +60,12 @@ bring_up() {
         sed -i "s/^congestion = .*/congestion = \"$cc\"/" "$LAB/etc/node.toml"
         stop node; node_start; CURRENT_CC=$cc
       fi
-      avp_client_up bench "$t" --congestion "$cc"
+      nqx_client_up bench "$t" --congestion "$cc"
       ;;
   esac
 }
 
-bring_down() { wg_client_down; avp_client_down; }
+bring_down() { wg_client_down; nqx_client_down; }
 
 measure() {
   # measure <condition-name> <loss> <delay> <rate>
@@ -137,13 +137,13 @@ measure_mtu() {
     stop node; node_start; CURRENT_CC=bbr
   fi
   for mtu in 1280 1361; do
-    log "bench: avp-quic mtu=$mtu"
-    avp_client_up bench avp-quic --mtu "$mtu" --congestion bbr || continue
+    log "bench: nqx-quic mtu=$mtu"
+    nqx_client_up bench nqx-quic --mtu "$mtu" --congestion bbr || continue
     local up down
-    up=$(iperf_run avp-quic up); down=$(iperf_run avp-quic down)
+    up=$(iperf_run nqx-quic up); down=$(iperf_run nqx-quic down)
     jq -cn --argjson m "$mtu" --argjson up "$up" --argjson down "$down" \
-      '{condition: "mtu", transport: "avp-quic:bbr", tunnel_mtu: $m, upload: $up, download: $down}' >>"$OUT"
-    avp_client_down
+      '{condition: "mtu", transport: "nqx-quic:bbr", tunnel_mtu: $m, upload: $up, download: $down}' >>"$OUT"
+    nqx_client_down
   done
   for mtu in 1280 1420; do
     log "bench: wireguard mtu=$mtu"

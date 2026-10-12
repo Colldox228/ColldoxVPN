@@ -4,7 +4,7 @@
 #
 #   sudo scripts/local-stand.sh up                 # start (keeps running)
 #   sudo scripts/local-stand.sh client wireguard   # connect the test client
-#   sudo scripts/local-stand.sh client avp-quic|avp-tls
+#   sudo scripts/local-stand.sh client nqx-quic|nqx-tls
 #   sudo scripts/local-stand.sh impair <loss%> <delay_ms> [rate_mbit]
 #   sudo scripts/local-stand.sh shell              # shell inside the client namespace
 #   sudo scripts/local-stand.sh status
@@ -30,8 +30,8 @@ case "${1:-}" in
     ;;
   client)
     t=${2:-wireguard}
-    wg_client_down; avp_client_down
-    if [ "$t" = wireguard ]; then wg_client_up phone; else avp_client_up phone "$t"; fi
+    wg_client_down; nqx_client_down
+    if [ "$t" = wireguard ]; then wg_client_up phone; else nqx_client_up phone "$t"; fi
     if wait_for 10 inns $NS_C ping -c1 -W1 $NET_IP; then log "client connected via $t"; else die "no traffic through the $t tunnel (see $LAB/*.log)"; fi
     ;;
   impair)

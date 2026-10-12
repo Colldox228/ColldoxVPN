@@ -2,15 +2,15 @@
 
 use std::net::IpAddr;
 
-use aether_common::addr::{max_index, v4_host, v6_host};
-use aether_common::api::{NodeDevice, NodeState};
-use aether_common::keys::{wg_generate_private, wg_public_key};
-use aether_common::profile::{
-    AvpEndpoint, Policy, Profile, ServerEntry, WgEndpoint, PROFILE_VERSION,
-};
-use aether_common::{Secret32, TransportKind};
 use anyhow::{bail, Result};
 use ipnet::{Ipv4Net, Ipv6Net};
+use nyqorix_common::addr::{max_index, v4_host, v6_host};
+use nyqorix_common::api::{NodeDevice, NodeState};
+use nyqorix_common::keys::{wg_generate_private, wg_public_key};
+use nyqorix_common::profile::{
+    NqxEndpoint, Policy, Profile, ServerEntry, WgEndpoint, PROFILE_VERSION,
+};
+use nyqorix_common::{Secret32, TransportKind};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
@@ -30,8 +30,8 @@ pub struct Settings {
 struct DeviceKeys {
     wg_private: Secret32,
     psk: Secret32,
-    avp_seed: Secret32,
-    avp_pin: String,
+    nqx_seed: Secret32,
+    nqx_pin: String,
     wg_probe: Secret32,
 }
 
@@ -147,14 +147,14 @@ impl Service {
                 .filter(|w| w.ipv4.is_some() || w.ipv6.is_some()),
                 _ => None,
             };
-            let avp = (!info.avp_pins.is_empty()
-                && (info.avp_quic_port.is_some() || info.avp_tls_port.is_some()))
-            .then(|| AvpEndpoint {
-                quic_port: info.avp_quic_port,
-                tls_port: info.avp_tls_port,
-                pins: info.avp_pins.clone(),
+            let nqx = (!info.nqx_pins.is_empty()
+                && (info.nqx_quic_port.is_some() || info.nqx_tls_port.is_some()))
+            .then(|| NqxEndpoint {
+                quic_port: info.nqx_quic_port,
+                tls_port: info.nqx_tls_port,
+                pins: info.nqx_pins.clone(),
             });
-            if wg.is_none() && avp.is_none() {
+            if wg.is_none() && nqx.is_none() {
                 continue;
             }
             entries.push(ServerEntry {
@@ -164,7 +164,7 @@ impl Service {
                 host: s.host.clone(),
                 egress_ips: info.public_ips.clone(),
                 wg,
-                avp,
+                nqx,
             });
         }
         if entries.is_empty() {
@@ -178,7 +178,7 @@ impl Service {
             issued_at: now() as u64,
             wg_private_key: keys.wg_private.clone(),
             wg_preshared_key: keys.psk.clone(),
-            avp_key_seed: keys.avp_seed.clone(),
+            nqx_key_seed: keys.nqx_seed.clone(),
             wg_probe_key: Some(keys.wg_probe.clone()),
             dns: settings.dns,
             servers: entries,
@@ -192,15 +192,15 @@ impl Service {
     }
 
     fn fresh_keys() -> Result<DeviceKeys> {
-        let avp_seed = Secret32::random();
-        let avp_pin = avp_transport::Identity::from_seed(avp_seed.expose(), "aether-device")?
+        let nqx_seed = Secret32::random();
+        let nqx_pin = nqx_transport::Identity::from_seed(nqx_seed.expose(), "nyqorix-device")?
             .pin()
             .to_hex();
         Ok(DeviceKeys {
             wg_private: wg_generate_private(),
             psk: Secret32::random(),
-            avp_seed,
-            avp_pin,
+            nqx_seed,
+            nqx_pin,
             wg_probe: wg_generate_private(),
         })
     }
@@ -221,7 +221,7 @@ impl Service {
                 name: name.trim().into(),
                 wg_public_key: wg_public_key(&keys.wg_private),
                 wg_psk: keys.psk.clone(),
-                avp_pin: keys.avp_pin.clone(),
+                nqx_pin: keys.nqx_pin.clone(),
                 wg_probe_public_key: Some(wg_public_key(&keys.wg_probe)),
             },
             self.index_limit(&servers),
@@ -260,7 +260,7 @@ impl Service {
             id,
             wg_public_key(&keys.wg_private),
             keys.psk.clone(),
-            &keys.avp_pin,
+            &keys.nqx_pin,
             Some(wg_public_key(&keys.wg_probe)),
         )?;
         let profile = self.build_profile(&device, &keys, &servers)?;
@@ -297,7 +297,7 @@ impl Service {
         if !valid_name(name) {
             bail!("server name must be 1..64 printable characters");
         }
-        if !aether_common::profile::valid_host(host) {
+        if !nyqorix_common::profile::valid_host(host) {
             bail!("host must be an IP address or a DNS name");
         }
         if let Some(c) = country {
@@ -335,7 +335,7 @@ impl Service {
                         addr_index: d.addr_index,
                         wg_public_key: d.wg_public_key,
                         wg_preshared_key: d.wg_psk?,
-                        avp_pin: d.avp_pin,
+                        nqx_pin: d.nqx_pin,
                         wg_probe_public_key: d.wg_probe_public_key,
                         revoked: d.revoked_at.is_some(),
                     })

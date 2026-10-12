@@ -1,16 +1,16 @@
-# AetherVPN node (VPN server engine) — /etc/aethervpn/node.toml
+# Nyqorix VPN node (VPN server engine) — /etc/nyqorix/node.toml
 # install.sh fills in @SERVER_ID@, @PUBLIC_IP@, @EGRESS@ and @IPV6_EGRESS@
-# once; later runs keep your edits. Check with: aether-node check-config
+# once; later runs keep your edits. Check with: nyqorix-node check-config
 
-product_name = "AetherVPN"
+product_name = "Nyqorix VPN"
 server_id = "@SERVER_ID@"
-state_dir = "/var/lib/aethervpn"
-# Server private keys (created by `aether-node init-keys`, mode 0600).
-key_dir = "/etc/aethervpn/keys"
+state_dir = "/var/lib/nyqorix"
+# Server private keys (created by `nyqorix-node init-keys`, mode 0600).
+key_dir = "/etc/nyqorix/keys"
 
 [control]
 url = "http://127.0.0.1:7801"
-token_file = "/etc/aethervpn/node.token"
+token_file = "/etc/nyqorix/node.token"
 poll_interval_s = 5
 
 [network]
@@ -40,18 +40,18 @@ ipv4 = "10.66.0.0/16"
 ipv6 = "fd42:a37b:91c0:1::/64"
 mtu = 1420
 
-[avp]
+[nqx]
 # Experimental protocol. Clients use it only if their profile allows it.
 enabled = true
 listen = "[::]:8443"
 # TLS/TCP fallback for networks without UDP. Remove the line to disable.
 tcp_listen = "[::]:8443"
-interface = "avp0"
+interface = "nqx0"
 ipv4 = "10.67.0.0/16"
 ipv6 = "fd42:a37b:91c0:2::/64"
 max_mtu = 1380
 max_sessions = 1024
-# QUIC congestion control for AVP: bbr (default) | cubic | newreno.
+# QUIC congestion control for NQX: bbr (default) | cubic | newreno.
 # Measured in the lab: with 1 % random loss CUBIC drops to ~3 Mbit/s,
 # BBR keeps ~86 Mbit/s (benchmarks/results). quinn marks BBR experimental.
 congestion = "bbr"
@@ -63,7 +63,7 @@ handshake_burst = 60
 handshakes_per_minute = 300
 
 [firewall]
-# Manage the dedicated nftables table `inet aethervpn` (VPN ports, forwarding,
+# Manage the dedicated nftables table `inet nyqorix` (VPN ports, forwarding,
 # NAT, MSS clamping). Other tables (ufw, firewalld, docker) are never touched.
 manage = true
 

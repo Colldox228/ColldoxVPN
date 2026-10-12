@@ -4,7 +4,7 @@
     {
       "name": "everything works, stable transport preferred on equal rtt",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 40.0},
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "ok", "rtt_ms": 40.0},
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 40.0}
       ]},
       "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "wireguard"}
@@ -20,27 +20,27 @@
       "name": "udp blocked, tcp works",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 70.0}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "ok", "rtt_ms": 70.0}
       ]},
-      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "avp-tls"}
+      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "nqx-tls"}
     },
     {
       "name": "udp rejected with ICMP, tcp works",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "refused"},
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 70.0}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "ok", "rtt_ms": 70.0}
       ]},
-      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "avp-tls"}
+      "verdict": "udp_blocked", "recommendation": {"server_id": "fra", "transport": "nqx-tls"}
     },
     {
       "name": "one port blocked, other transport works",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 55.0}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "ok", "rtt_ms": 55.0}
       ]},
-      "verdict": "partially_blocked", "recommendation": {"server_id": "fra", "transport": "avp-quic"}
+      "verdict": "partially_blocked", "recommendation": {"server_id": "fra", "transport": "nqx-quic"}
     },
     {
       "name": "backup server reachable, primary not",
@@ -54,7 +54,7 @@
       "name": "internet works but nothing reaches the server",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "timeout"}
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "failed", "kind": "timeout"}
       ]},
       "verdict": "server_unreachable", "recommendation": null
     },
@@ -62,7 +62,7 @@
       "name": "connections cut during setup",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "interrupted"}
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "failed", "kind": "interrupted"}
       ]},
       "verdict": "handshake_interrupted", "recommendation": null
     },
@@ -70,7 +70,7 @@
       "name": "allowed transports blocked, others forbidden by policy",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "not_allowed"}
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "not_allowed"}
       ]},
       "verdict": "policy_restricted", "recommendation": null
     },
@@ -84,7 +84,7 @@
     {
       "name": "identity mismatch is surfaced even if another server works",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "pin_mismatch"},
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "pin_mismatch"},
         {"key": {"server_id": "ams", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 30.0}
       ]},
       "verdict": "server_identity_mismatch", "recommendation": {"server_id": "ams", "transport": "wireguard"}
@@ -92,29 +92,29 @@
     {
       "name": "revoked",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "revoked"}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "revoked"}
       ]},
       "verdict": "access_revoked", "recommendation": null
     },
     {
       "name": "not registered",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "auth_failed"}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "auth_failed"}
       ]},
       "verdict": "not_registered", "recommendation": null
     },
     {
       "name": "incompatible versions",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "incompatible"}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "incompatible"}
       ]},
       "verdict": "incompatible", "recommendation": null
     },
     {
       "name": "server busy",
       "report": {"network_available": true, "probes": [
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "failed", "kind": "server_full"},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "failed", "kind": "rate_limited"}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "server_full"},
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "failed", "kind": "rate_limited"}
       ]},
       "verdict": "server_busy", "recommendation": null
     },
@@ -122,8 +122,8 @@
       "name": "stable transport preferred when experimental ones are only slightly faster",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 1.2},
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 0.7},
-        {"key": {"server_id": "fra", "transport": "avp-tls"}, "outcome": "ok", "rtt_ms": 0.6}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "ok", "rtt_ms": 0.7},
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "ok", "rtt_ms": 0.6}
       ]},
       "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "wireguard"}
     },
@@ -131,9 +131,9 @@
       "name": "experimental transport recommended when clearly better",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 120.0},
-        {"key": {"server_id": "fra", "transport": "avp-quic"}, "outcome": "ok", "rtt_ms": 40.0}
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "ok", "rtt_ms": 40.0}
       ]},
-      "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "avp-quic"}
+      "verdict": "ok", "recommendation": {"server_id": "fra", "transport": "nqx-quic"}
     },
     {
       "name": "lowest rtt wins among working",

@@ -1,10 +1,10 @@
-//! Control plane configuration (`/etc/aethervpn/control.toml`).
+//! Control plane configuration (`/etc/nyqorix/control.toml`).
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
-use aether_common::TransportKind;
 use anyhow::{bail, Context, Result};
+use nyqorix_common::TransportKind;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -50,10 +50,10 @@ impl Default for ProfileDefaults {
 }
 
 fn default_product() -> String {
-    aether_common::DEFAULT_PRODUCT_NAME.into()
+    nyqorix_common::DEFAULT_PRODUCT_NAME.into()
 }
 fn default_db() -> PathBuf {
-    "/var/lib/aethervpn/control.db".into()
+    "/var/lib/nyqorix/control.db".into()
 }
 fn default_admin() -> SocketAddr {
     "127.0.0.1:7800".parse().unwrap()
@@ -62,7 +62,7 @@ fn default_node() -> SocketAddr {
     "127.0.0.1:7801".parse().unwrap()
 }
 fn default_admin_token() -> PathBuf {
-    "/etc/aethervpn/admin.token".into()
+    "/etc/nyqorix/admin.token".into()
 }
 fn default_dns() -> Vec<IpAddr> {
     vec![

@@ -373,7 +373,7 @@ impl Supervisor {
                 self.backoff.reset();
                 self.tried_this_round.clear();
                 match &self.state {
-                    // Transports handle roaming themselves (WireGuard roams, AVP migrates).
+                    // Transports handle roaming themselves (WireGuard roams, NQX migrates).
                     State::Connected(_) | State::Connecting(_) => Action::Stay,
                     State::Stopped if !self.gave_up => Action::Stay,
                     _ => {
@@ -439,7 +439,7 @@ mod tests {
 
     fn sup() -> Supervisor {
         Supervisor::new(
-            vec![k("a", "wireguard"), k("a", "avp-quic"), k("b", "wireguard")],
+            vec![k("a", "wireguard"), k("a", "nqx-quic"), k("b", "wireguard")],
             BackoffPolicy {
                 base_ms: 1000,
                 cap_ms: 8000,
@@ -628,15 +628,15 @@ mod tests {
     #[test]
     fn manual_transport_restricts_candidates() {
         let mut s = Supervisor::new(
-            vec![k("a", "wireguard"), k("a", "avp-quic")],
+            vec![k("a", "wireguard"), k("a", "nqx-quic")],
             BackoffPolicy::default(),
             Preferences::default(),
-            Some("avp-quic".into()),
+            Some("nqx-quic".into()),
         );
         assert_eq!(
             s.handle(Event::Start, 0, 0.0),
             Action::Connect {
-                key: k("a", "avp-quic")
+                key: k("a", "nqx-quic")
             }
         );
     }

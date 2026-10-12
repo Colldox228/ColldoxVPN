@@ -1,4 +1,4 @@
-//! Lab tools for reproducible AetherVPN testing (not installed on servers).
+//! Lab tools for reproducible Nyqorix VPN testing (not installed on servers).
 
 mod bridge;
 mod loadgen;
@@ -11,8 +11,8 @@ use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(
-    name = "aether-labnet",
-    about = "Network impairment bridge and AVP load generator"
+    name = "nyqorix-labnet",
+    about = "Network impairment bridge and NQX load generator"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -51,7 +51,7 @@ enum Cmd {
         #[arg(long)]
         control: Option<String>,
     },
-    /// Open one AVP session per profile and measure ICMP RTT/loss through each.
+    /// Open one NQX session per profile and measure ICMP RTT/loss through each.
     Loadgen {
         #[arg(long, num_args = 1.., required = true)]
         profiles: Vec<PathBuf>,
@@ -118,8 +118,8 @@ async fn main() -> anyhow::Result<()> {
             stagger_ms,
         } => {
             let binding = match binding.as_str() {
-                "quic" => avp_transport::Binding::Quic,
-                "tls" => avp_transport::Binding::Tls,
+                "quic" => nqx_transport::Binding::Quic,
+                "tls" => nqx_transport::Binding::Tls,
                 other => anyhow::bail!("unknown binding {other}"),
             };
             let r = loadgen::run(

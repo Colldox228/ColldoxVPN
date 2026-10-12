@@ -15,7 +15,7 @@ use crate::failure::{FailureKind, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CandidateKey {
     pub server_id: String,
-    /// "wireguard" | "avp-quic" | "avp-tls"
+    /// "wireguard" | "nqx-quic" | "nqx-tls"
     pub transport: String,
 }
 
@@ -32,7 +32,7 @@ impl CandidateKey {
     }
 
     pub fn is_udp(&self) -> bool {
-        self.transport != "avp-tls"
+        self.transport != "nqx-tls"
     }
 }
 
@@ -203,7 +203,7 @@ mod tests {
     fn measured_quality_beats_last_success() {
         // A: worked last time but slow and lossy. B: consistently good.
         let a = CandidateKey::new("s1", "wireguard");
-        let b = CandidateKey::new("s1", "avp-quic");
+        let b = CandidateKey::new("s1", "nqx-quic");
         let mut sa = CandidateStats::default();
         for _ in 0..5 {
             sa.add_rtt(420.0);

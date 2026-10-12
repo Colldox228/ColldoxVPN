@@ -10,13 +10,13 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use aether_common::api::{NodeReport, NodeState};
 use anyhow::{bail, Context, Result};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{Method, Request, StatusCode};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::TokioExecutor;
+use nyqorix_common::api::{NodeReport, NodeState};
 
 pub struct ControlClient {
     base: String,
@@ -58,7 +58,7 @@ impl ControlClient {
             .header("authorization", format!("Bearer {}", self.token))
             .header(
                 "user-agent",
-                concat!("aether-node/", env!("CARGO_PKG_VERSION")),
+                concat!("nyqorix-node/", env!("CARGO_PKG_VERSION")),
             );
         if body.is_some() {
             req = req.header("content-type", "application/json");
