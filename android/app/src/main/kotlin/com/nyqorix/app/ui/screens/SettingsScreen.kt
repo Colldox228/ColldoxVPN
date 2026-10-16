@@ -23,11 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nyqorix.app.BuildConfig
 import com.nyqorix.app.data.Settings
+import com.nyqorix.app.ui.components.AccountCard
 import com.nyqorix.app.ui.components.InfoRow
 import com.nyqorix.app.ui.components.SectionCard
+import com.nyqorix.app.ui.components.accountLinks
 import com.nyqorix.app.ui.theme.NyqorixColors
 import com.nyqorix.core.profile.Profile
 import com.nyqorix.core.profile.TransportKind
@@ -44,6 +47,7 @@ fun SettingsScreen(
     onImport: () -> Unit,
     onDeleteProfile: () -> Unit,
     onOpenLog: () -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     if (confirmDelete) {
@@ -65,6 +69,13 @@ fun SettingsScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        AccountCard(
+            intro = "Подписка, баланс и устройства — в Telegram-боте ${accountLinks.botHandle}" +
+                (if (accountLinks.cabinetUrl != null) " и в личном кабинете" else "") +
+                ". После оплаты доступ восстанавливается в течение нескольких секунд, профиль менять не нужно.",
+            onOpenUrl = onOpenUrl,
+        )
+
         SectionCard(title = "Способ подключения") {
             val modes = listOf(Settings.AUTO) + TransportKind.entries.map { it.id }
             modes.forEach { id ->
@@ -184,13 +195,23 @@ fun SettingsScreen(
             InfoRow("Протокол", "Nyqorix Transport (NQX)")
             InfoRow("Ревизия протокола", BuildConfig.NQX_REVISION.toString())
             InfoRow("Формат профиля", "v${BuildConfig.PROFILE_VERSION}")
-            InfoRow("Telegram", "@${BuildConfig.TELEGRAM_HANDLE}")
-            Text(
-                "${BuildConfig.TELEGRAM_NAME} в Telegram: @${BuildConfig.TELEGRAM_HANDLE} (t.me/${BuildConfig.TELEGRAM_HANDLE}).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable { onOpenUrl("https://t.me/${BuildConfig.TELEGRAM_HANDLE}") }
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Telegram", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${BuildConfig.TELEGRAM_NAME} · @${BuildConfig.TELEGRAM_HANDLE}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NyqorixColors.Primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
             Text(
                 "Независимый аудит безопасности не проводился. Журнал не содержит ключей и ссылок профиля.",
                 style = MaterialTheme.typography.bodySmall,

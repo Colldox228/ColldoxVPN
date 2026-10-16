@@ -8,6 +8,16 @@ plugins {
 val appName = providers.gradleProperty("nyqorix.appName").getOrElse("Nyqorix VPN")
 val telegramHandle = providers.gradleProperty("nyqorix.telegramHandle").getOrElse("Nyqorix_vpn")
 val telegramName = providers.gradleProperty("nyqorix.telegramName").getOrElse("Nyqorix Network")
+// Account links: checked here so that a typo fails the build instead of producing a broken link
+// (the values also go into Java string literals in BuildConfig).
+val botUsername = providers.gradleProperty("nyqorix.botUsername").getOrElse("Nyqorix_vpn").trim().removePrefix("@")
+require(Regex("^[A-Za-z][A-Za-z0-9_]{3,31}$").matches(botUsername)) {
+    "nyqorix.botUsername must be a Telegram username (letters, digits, _), got '$botUsername'"
+}
+val portalUrl = providers.gradleProperty("nyqorix.portalUrl").getOrElse("").trim()
+require(portalUrl.isEmpty() || Regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$").matches(portalUrl)) {
+    "nyqorix.portalUrl must be empty or an https:// URL without query, got '$portalUrl'"
+}
 
 android {
     namespace = "com.nyqorix.app"
@@ -23,6 +33,8 @@ android {
         buildConfigField("String", "PRODUCT_NAME", "\"$appName\"")
         buildConfigField("String", "TELEGRAM_HANDLE", "\"$telegramHandle\"")
         buildConfigField("String", "TELEGRAM_NAME", "\"$telegramName\"")
+        buildConfigField("String", "BOT_USERNAME", "\"$botUsername\"")
+        buildConfigField("String", "PORTAL_URL", "\"$portalUrl\"")
         buildConfigField("int", "NQX_REVISION", "1")
         buildConfigField("int", "PROFILE_VERSION", "1")
     }

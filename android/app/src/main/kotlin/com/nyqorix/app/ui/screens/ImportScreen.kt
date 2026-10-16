@@ -30,12 +30,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import com.nyqorix.app.data.ProfileFileReader
 import com.nyqorix.app.ui.ImportResult
 import com.nyqorix.app.ui.components.InfoRow
 import com.nyqorix.app.ui.components.NoticeCard
 import com.nyqorix.app.ui.components.SectionCard
 import com.nyqorix.app.ui.components.Tone
+import com.nyqorix.app.ui.components.accountLinks
 import com.nyqorix.core.profile.Profile
+import com.nyqorix.core.profile.ProfileFiles
 
 @Composable
 fun ImportScreen(hasProfile: Boolean, onImport: (String) -> ImportResult, onDone: () -> Unit) {
@@ -55,14 +58,15 @@ fun ImportScreen(hasProfile: Boolean, onImport: (String) -> ImportResult, onDone
     }
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            val content = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { s ->
-                    // Profiles are small; refuse anything larger than the format limit.
-                    val buf = s.readNBytesCompat(Profile.MAX_INPUT + 1)
-                    if (buf.size > Profile.MAX_INPUT) null else String(buf, Charsets.UTF_8)
-                }
-            }.getOrNull()
-            result = if (content == null) ImportResult.Invalid("файл не прочитан или слишком большой") else onImport(content)
+            val resolver = context.contentResolver
+            val refused = ProfileFiles.rejectReason(ProfileFileReader.displayName(resolver, uri))
+            result = if (refused != null) {
+                ImportResult.Invalid(refused)
+            } else {
+                // Profiles are small; anything larger than the format limit is refused.
+                val content = ProfileFileReader.read(resolver, uri)
+                if (content == null) ImportResult.Invalid("файл не прочитан или слишком большой") else onImport(content)
+            }
         }
     }
 
@@ -97,7 +101,7 @@ fun ImportScreen(hasProfile: Boolean, onImport: (String) -> ImportResult, onDone
         }
         SectionCard(title = "QR-код") {
             Text(
-                "Отсканируйте QR-код, который показал администратор (его выводит команда nyqctl device add).",
+                "Отсканируйте QR-код из Telegram-бота ${accountLinks.botHandle} (раздел «Устройства») или от администратора (команда nyqctl device add).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -131,11 +135,14 @@ fun ImportScreen(hasProfile: Boolean, onImport: (String) -> ImportResult, onDone
         }
         SectionCard(title = "Файл") {
             Text(
-                "Файл профиля (.nyqorix или .json), полученный по защищённому каналу.",
+                "Файл профиля .nyqorix (бот присылает его как nyqorix-<имя>.nyqorix) или .json, полученный по защищённому каналу. Файл .nyqorix можно открыть и прямо из Telegram — приложение попросит подтвердить добавление.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = { openFile.launch(arrayOf("*/*")) }, modifier = Modifier.padding(top = 8.dp)) { Text("Выбрать файл") }
+            OutlinedButton(
+                onClick = { openFile.launch(ProfileFiles.PICKER_MIME_TYPES.toTypedArray()) },
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("Выбрать файл") }
         }
         Text(
             "Профиль содержит закрытые ключи этого устройства. Не публикуйте его и не используйте на нескольких устройствах — попросите отдельный профиль для каждого.",
@@ -143,16 +150,4 @@ fun ImportScreen(hasProfile: Boolean, onImport: (String) -> ImportResult, onDone
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-/** InputStream.readNBytes is API 33+; minSdk is 26. */
-private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(4096)
-    while (out.size() < max) {
-        val n = read(buf, 0, minOf(buf.size, max - out.size()))
-        if (n < 0) break
-        out.write(buf, 0, n)
-    }
-    return out.toByteArray()
 }

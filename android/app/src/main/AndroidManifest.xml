@@ -36,6 +36,24 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="nyqorix" android:host="import" />
             </intent-filter>
+            <!-- Profile files nyqorix-<name>.nyqorix opened from other apps (Telegram sends them as
+                 application/json, file managers as application/octet-stream). Matched by the
+                 extension in the content URI path; the extra patterns work around PatternMatcher
+                 stopping at the first dot. The import is always confirmed by the user. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/json" />
+                <data android:pathPattern=".*\\.nyqorix" />
+                <data android:pathPattern=".*\\..*\\.nyqorix" />
+                <data android:pathPattern=".*\\..*\\..*\\.nyqorix" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.nyqorix" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.nyqorix" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.nyqorix" />
+            </intent-filter>
         </activity>
 
         <!-- QR scanner (zxing-android-embedded) in any orientation. -->

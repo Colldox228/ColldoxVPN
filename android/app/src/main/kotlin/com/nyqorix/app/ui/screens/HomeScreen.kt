@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nyqorix.app.data.Settings
 import com.nyqorix.app.ui.SpeedState
+import com.nyqorix.app.ui.components.AccountCard
 import com.nyqorix.app.ui.components.ButtonPhase
 import com.nyqorix.app.ui.components.ConnectButton
 import com.nyqorix.app.ui.components.InfoRow
@@ -34,9 +35,11 @@ import com.nyqorix.app.ui.components.SectionCard
 import com.nyqorix.app.ui.components.SpeedGraph
 import com.nyqorix.app.ui.components.StatTile
 import com.nyqorix.app.ui.components.Tone
+import com.nyqorix.app.ui.components.accountLinks
 import com.nyqorix.app.ui.theme.NyqorixColors
 import com.nyqorix.app.vpn.Traffic
 import com.nyqorix.app.vpn.TunnelState
+import com.nyqorix.core.account.AccountLinks
 import com.nyqorix.core.netadapt.FailureKind
 import com.nyqorix.core.profile.Profile
 import com.nyqorix.core.text.Messages
@@ -66,6 +69,7 @@ fun HomeScreen(
     onServers: () -> Unit,
     onDiagnostics: () -> Unit,
     onSpeedTest: (() -> Unit)?,
+    onOpenUrl: (String) -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -73,7 +77,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (profile == null) {
-            NoProfile(onImport)
+            NoProfile(onImport, onOpenUrl)
             return@Column
         }
 
@@ -100,12 +104,17 @@ fun HomeScreen(
 
         if (state is TunnelState.Failed) {
             NoticeCard(state.title, state.hint, if (state.permanent) Tone.ERROR else Tone.WARNING) {
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // After renewing the subscription the same profile works again: one tap reconnects.
-                    if (!state.permanent || state.kind == FailureKind.LOCAL_ERROR || state.kind == FailureKind.SUBSCRIPTION_INACTIVE) {
-                        Button(onClick = onConnect) { Text("Повторить") }
+                if (AccountLinks.needsRenewal(state.kind)) {
+                    // Permanent: the app does not retry by itself. After renewing, the same
+                    // profile works again within seconds — one tap on «Повторить» reconnects.
+                    RenewActions(onOpenUrl, onConnect)
+                } else {
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!state.permanent || state.kind == FailureKind.LOCAL_ERROR) {
+                            Button(onClick = onConnect) { Text("Повторить") }
+                        }
+                        OutlinedButton(onClick = onDiagnostics) { Text("Диагностика") }
                     }
-                    OutlinedButton(onClick = onDiagnostics) { Text("Диагностика") }
                 }
             }
         }
@@ -152,16 +161,41 @@ private fun buttonModel(state: TunnelState): ButtonModel = when (state) {
     is TunnelState.Failed -> ButtonModel(ButtonPhase.ERROR, "Не подключено", "Нажмите, чтобы попробовать снова")
 }
 
+/** Error card actions when the subscription is not active (docs/PORTAL_DESIGN.md §2.3). */
 @Composable
-private fun NoProfile(onImport: () -> Unit) {
+private fun RenewActions(onOpenUrl: (String) -> Unit, onRetry: () -> Unit) {
+    Button(
+        onClick = { onOpenUrl(accountLinks.botUrl) },
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+    ) { Text("Продлить в Telegram") }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onRetry, modifier = Modifier.weight(1f)) { Text("Повторить") }
+        accountLinks.cabinetUrl?.let { url ->
+            OutlinedButton(onClick = { onOpenUrl(url) }, modifier = Modifier.weight(1f)) { Text("Личный кабинет") }
+        }
+    }
+    Text(
+        "После оплаты доступ восстановится в течение нескольких секунд — затем нажмите «Повторить».",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+@Composable
+private fun NoProfile(onImport: () -> Unit, onOpenUrl: (String) -> Unit) {
     Spacer(Modifier.height(24.dp))
     Text("Добро пожаловать", style = MaterialTheme.typography.headlineMedium)
     Text(
-        "Чтобы подключиться, нужен профиль от администратора вашего VPN-сервера: QR-код, ссылка nyqorix://… или файл .nyqorix.",
+        "Чтобы подключиться, нужен профиль для этого устройства — QR-код, ссылка nyqorix://… или файл .nyqorix. Его выдаёт Telegram-бот ${accountLinks.botHandle} или администратор вашего VPN-сервера.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Button(onClick = onImport, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Добавить профиль") }
+    AccountCard(
+        intro = "Нет подписки? Оформите её (или пробный период) в боте ${accountLinks.botHandle} и добавьте устройство — бот пришлёт QR-код и файл .nyqorix для этого приложения.",
+        onOpenUrl = onOpenUrl,
+    )
     NoticeCard(
         "Что такое профиль?",
         "Это файл с адресом сервера и ключами именно для этого устройства. Он хранится зашифрованным (Android Keystore) и не попадает в резервные копии. Не пересылайте его другим людям.",

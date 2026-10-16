@@ -56,11 +56,12 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
 private const val IMPORT = "import"
 private const val LOG = "log"
 
-/** Actions that need the Activity (VPN permission, system settings). */
+/** Actions that need the Activity (VPN permission, system settings, links to the bot and cabinet). */
 class PlatformActions(
     val connect: () -> Unit,
     val runDiagnostics: () -> Unit,
     val openSystemVpnSettings: () -> Unit,
+    val openUrl: (String) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,6 +161,7 @@ fun AppRoot(vm: AppViewModel, platform: PlatformActions) {
                     onServers = { goTab(Tab.SERVERS.route) },
                     onDiagnostics = { goTab(Tab.DIAGNOSTICS.route) },
                     onSpeedTest = gateway?.let { gw -> { vm.runSpeedTest(gw) } },
+                    onOpenUrl = platform.openUrl,
                 )
             }
             composable(Tab.SERVERS.route) {
@@ -184,6 +186,7 @@ fun AppRoot(vm: AppViewModel, platform: PlatformActions) {
                         goTab(Tab.HOME.route)
                     },
                     onOpenLog = { go(LOG) },
+                    onOpenUrl = platform.openUrl,
                 )
             }
             composable(Tab.SETTINGS.route) {
@@ -196,6 +199,7 @@ fun AppRoot(vm: AppViewModel, platform: PlatformActions) {
                     onImport = { go(IMPORT) },
                     onDeleteProfile = vm::deleteProfile,
                     onOpenLog = { go(LOG) },
+                    onOpenUrl = platform.openUrl,
                 )
             }
             composable(IMPORT) {

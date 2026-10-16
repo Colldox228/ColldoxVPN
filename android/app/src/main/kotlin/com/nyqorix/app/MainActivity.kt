@@ -1,7 +1,9 @@
 package com.nyqorix.app
 
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
 import android.provider.Settings
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
             // WireGuard diagnostics bring up a short-lived VPN: needs the same permission.
             runDiagnostics = { withVpnConsent(vm::runDiagnostics) },
             openSystemVpnSettings = ::openVpnSettings,
+            openUrl = ::openUrl,
         )
         setContent {
             NyqorixTheme {
@@ -50,11 +53,25 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** nyqorix://import/… links: shown for confirmation, never imported silently. */
+    /**
+     * nyqorix://import/… links and .nyqorix files opened from other apps: both
+     * are shown for confirmation, never imported silently.
+     */
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (intent.action == Intent.ACTION_VIEW && data.scheme == "nyqorix" && data.host == "import") {
-            vm.offerImport(data.toString())
+        if (intent.action != Intent.ACTION_VIEW) return
+        when (data.scheme) {
+            "nyqorix" -> if (data.host == "import") vm.offerImport(data.toString())
+            ContentResolver.SCHEME_CONTENT -> vm.offerImportFile(data)
+        }
+    }
+
+    /** Telegram bot and cabinet links: whatever app handles them (Telegram, a browser). */
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (e: ActivityNotFoundException) {
+            vm.notify("Нет приложения, которое может открыть ссылку $url")
         }
     }
 

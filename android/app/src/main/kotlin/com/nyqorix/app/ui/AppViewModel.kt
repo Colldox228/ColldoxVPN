@@ -1,9 +1,11 @@
 package com.nyqorix.app.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nyqorix.app.NyqorixApp
+import com.nyqorix.app.data.ProfileFileReader
 import com.nyqorix.app.data.Settings
 import com.nyqorix.app.vpn.Diagnostics
 import com.nyqorix.app.vpn.SpeedTest
@@ -11,12 +13,15 @@ import com.nyqorix.app.vpn.TunnelState
 import com.nyqorix.core.netadapt.CandidateKey
 import com.nyqorix.core.profile.Profile
 import com.nyqorix.core.profile.ProfileException
+import com.nyqorix.core.profile.ProfileFiles
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DiagState {
@@ -97,6 +102,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun offerImport(text: String) {
         _pendingImport.value = text
+    }
+
+    /**
+     * A .nyqorix file opened from another app (Telegram, a file manager): read
+     * it (size-limited) and ask for confirmation exactly like a profile link.
+     */
+    fun offerImportFile(uri: Uri) {
+        val resolver = a.contentResolver
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) { ProfileFileReader.displayName(resolver, uri) }
+            ProfileFiles.rejectReason(name)?.let { reason ->
+                notify("Файл не принят: $reason")
+                return@launch
+            }
+            val text = withContext(Dispatchers.IO) { ProfileFileReader.read(resolver, uri) }
+            if (text.isNullOrBlank()) {
+                a.log.w("profile file from another app could not be read")
+                notify("Файл профиля не прочитан или слишком большой.")
+            } else {
+                _pendingImport.value = text
+            }
+        }
     }
 
     fun dismissImport() {

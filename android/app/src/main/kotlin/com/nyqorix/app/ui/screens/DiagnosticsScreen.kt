@@ -29,6 +29,7 @@ import com.nyqorix.app.ui.DiagState
 import com.nyqorix.app.ui.components.NoticeCard
 import com.nyqorix.app.ui.components.SectionCard
 import com.nyqorix.app.ui.components.Tone
+import com.nyqorix.app.ui.components.accountLinks
 import com.nyqorix.app.ui.theme.NyqorixColors
 import com.nyqorix.app.vpn.Diagnostics
 import com.nyqorix.app.vpn.TunnelState
@@ -50,6 +51,7 @@ fun DiagnosticsScreen(
     onApply: (CandidateKey) -> Unit,
     onConnect: () -> Unit,
     onOpenLog: () -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     var confirm by remember { mutableStateOf(false) }
     val tunnelActive = state !is TunnelState.Disconnected && state !is TunnelState.Failed
@@ -87,7 +89,7 @@ fun DiagnosticsScreen(
                 Text("Проверка: ${diag.step}", modifier = Modifier.padding(start = 12.dp))
             }
             is DiagState.Error -> NoticeCard("Ошибка", diag.message, Tone.ERROR)
-            is DiagState.Done -> Result(diag, profile, onApply, onConnect, onOpenLog)
+            is DiagState.Done -> Result(diag, profile, onApply, onConnect, onOpenLog, onOpenUrl)
         }
 
         NoticeCard(
@@ -99,7 +101,14 @@ fun DiagnosticsScreen(
 }
 
 @Composable
-private fun Result(done: DiagState.Done, profile: Profile?, onApply: (CandidateKey) -> Unit, onConnect: () -> Unit, onOpenLog: () -> Unit) {
+private fun Result(
+    done: DiagState.Done,
+    profile: Profile?,
+    onApply: (CandidateKey) -> Unit,
+    onConnect: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
     val d = done.report.diagnosis
     val tone = when (d.verdict) {
         Verdict.OK -> Tone.INFO
@@ -108,6 +117,9 @@ private fun Result(done: DiagState.Done, profile: Profile?, onApply: (CandidateK
     }
     val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(done.atMillis))
     NoticeCard("Результат ($time)", Messages.verdict(d.verdict), tone) {
+        if (d.verdict == Verdict.SUBSCRIPTION_INACTIVE) {
+            Button(onClick = { onOpenUrl(accountLinks.botUrl) }, modifier = Modifier.padding(top = 10.dp)) { Text("Продлить в Telegram") }
+        }
         val rec = d.recommendation
         if (rec != null) {
             val name = profile?.server(rec.serverId)?.name ?: rec.serverId
