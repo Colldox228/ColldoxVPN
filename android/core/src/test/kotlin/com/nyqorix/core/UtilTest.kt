@@ -49,4 +49,14 @@ class UtilTest {
         Verdict.entries.forEach { assertTrue(Messages.verdict(it).isNotBlank()) }
         FailureKind.entries.forEach { val (t, h) = Messages.failure(it); assertTrue(t.isNotBlank() && h.isNotBlank()) }
     }
+
+    @Test
+    fun subscriptionInactiveTextMatchesDesign() {
+        // docs/PORTAL_DESIGN.md §2.3; the Linux client prints the same text.
+        assertEquals(
+            "Подписка не активна" to "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете — подключение восстановится автоматически.",
+            Messages.failure(FailureKind.SUBSCRIPTION_INACTIVE),
+        )
+        assertTrue(Messages.verdict(Verdict.SUBSCRIPTION_INACTIVE).startsWith("Подписка не активна."))
+    }
 }

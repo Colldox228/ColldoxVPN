@@ -332,6 +332,65 @@ impl Profile {
     }
 }
 
+/// wg-quick configuration of `profile` for one server (by id or name), for
+/// the official WireGuard apps (iPhone, iPad, Windows, macOS, Linux,
+/// Android). Contains the device's private key: handle it like the profile.
+///
+/// All traffic goes through the tunnel (`AllowedIPs = 0.0.0.0/0, ::/0`) even
+/// if the server has no IPv6 address for the device, so IPv6 cannot leak
+/// around the tunnel.
+pub fn wireguard_config(profile: &Profile, server_id: &str) -> Result<String, ProfileError> {
+    let s = profile
+        .server(server_id)
+        .ok_or_else(|| invalid(format!("server '{server_id}' is not in the profile")))?;
+    let wg =
+        s.wg.as_ref()
+            .ok_or_else(|| invalid(format!("server '{}' has no WireGuard endpoint", s.id)))?;
+    let mut addrs = Vec::new();
+    if let Some(a) = wg.ipv4 {
+        addrs.push(a.to_string());
+    }
+    if let Some(a) = wg.ipv6 {
+        addrs.push(a.to_string());
+    }
+    if addrs.is_empty() {
+        return Err(invalid("WireGuard endpoint without tunnel address"));
+    }
+    // Profiles are validated on parse, but this is also called on freshly
+    // built ones: never emit a line break from a text field into the file.
+    for t in [&profile.provider, &profile.device_name, &s.name, &s.host] {
+        if t.chars().any(char::is_control) {
+            return Err(invalid("control characters in profile text"));
+        }
+    }
+    let host = if s.host.contains(':') {
+        format!("[{}]", s.host)
+    } else {
+        s.host.clone()
+    };
+    let mut out = format!(
+        "# {} — {} ({})\n[Interface]\nPrivateKey = {}\nAddress = {}\n",
+        profile.provider,
+        profile.device_name,
+        s.name,
+        profile.wg_private_key.to_base64(),
+        addrs.join(", "),
+    );
+    if !profile.dns.is_empty() {
+        let dns: Vec<String> = profile.dns.iter().map(|d| d.to_string()).collect();
+        out.push_str(&format!("DNS = {}\n", dns.join(", ")));
+    }
+    out.push_str(&format!(
+        "MTU = {}\n\n[Peer]\nPublicKey = {}\nPresharedKey = {}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = {}:{}\nPersistentKeepalive = 25\n",
+        wg.mtu,
+        wg.public_key,
+        profile.wg_preshared_key.to_base64(),
+        host,
+        wg.port
+    ));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,6 +506,84 @@ mod tests {
         let dbg = format!("{p:?}");
         assert!(!dbg.contains(&p.wg_private_key.to_base64()));
         assert!(!dbg.contains(&p.nqx_key_seed.to_base64()));
+    }
+
+    /// Parses `key = value` lines of one wg-quick section.
+    fn section<'a>(conf: &'a str, name: &str) -> Vec<(&'a str, &'a str)> {
+        conf.split("\n\n")
+            .find(|b| b.lines().any(|l| l == name))
+            .unwrap_or_else(|| panic!("no {name} in {conf}"))
+            .lines()
+            .filter_map(|l| l.split_once(" = "))
+            .collect()
+    }
+
+    #[test]
+    fn wireguard_config_has_keys_addresses_and_endpoint() {
+        let p = sample();
+        let wg = p.servers[0].wg.clone().unwrap();
+        let conf = wireguard_config(&p, "fra-1").unwrap();
+        assert!(
+            conf.starts_with("# Nyqorix VPN — Телефон (Frankfurt)\n"),
+            "{conf}"
+        );
+        let i = section(&conf, "[Interface]");
+        assert_eq!(
+            i,
+            vec![
+                ("PrivateKey", p.wg_private_key.to_base64().as_str()),
+                ("Address", "10.66.0.5/16, fd42:a37b:91c0:1::5/64"),
+                ("DNS", "1.1.1.1, 2606:4700:4700::1111"),
+                ("MTU", "1420"),
+            ]
+        );
+        let peer = section(&conf, "[Peer]");
+        let public = wg.public_key.to_base64();
+        let psk = p.wg_preshared_key.to_base64();
+        assert_eq!(
+            peer,
+            vec![
+                ("PublicKey", public.as_str()),
+                ("PresharedKey", psk.as_str()),
+                ("AllowedIPs", "0.0.0.0/0, ::/0"),
+                ("Endpoint", "203.0.113.10:51820"),
+                ("PersistentKeepalive", "25"),
+            ]
+        );
+        // The server can also be chosen by its name.
+        assert_eq!(wireguard_config(&p, "frankfurt").unwrap(), conf);
+    }
+
+    #[test]
+    fn wireguard_config_ipv6_host_ipv4_only_and_no_dns() {
+        let mut p = sample();
+        p.servers[0].host = "2001:db8::10".into();
+        p.servers[0].wg.as_mut().unwrap().ipv6 = None;
+        p.dns.clear();
+        let conf = wireguard_config(&p, "fra-1").unwrap();
+        let i = section(&conf, "[Interface]");
+        assert!(i.contains(&("Address", "10.66.0.5/16")), "{conf}");
+        assert!(!conf.contains("DNS ="), "no empty DNS line: {conf}");
+        // IPv6 still goes into the tunnel (no leak around it).
+        assert!(section(&conf, "[Peer]").contains(&("AllowedIPs", "0.0.0.0/0, ::/0")));
+        assert!(section(&conf, "[Peer]").contains(&("Endpoint", "[2001:db8::10]:51820")));
+    }
+
+    #[test]
+    fn wireguard_config_errors() {
+        let mut p = sample();
+        assert!(matches!(
+            wireguard_config(&p, "nope"),
+            Err(ProfileError::Invalid(m)) if m.contains("not in the profile")
+        ));
+        p.servers[0].wg = None;
+        assert!(matches!(
+            wireguard_config(&p, "fra-1"),
+            Err(ProfileError::Invalid(m)) if m.contains("no WireGuard endpoint")
+        ));
+        let mut p = sample();
+        p.device_name = "a\n[Peer]".into();
+        assert!(wireguard_config(&p, "fra-1").is_err(), "no injected lines");
     }
 
     #[test]

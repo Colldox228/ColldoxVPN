@@ -30,6 +30,10 @@ pub enum FailureKind {
     PinMismatch,
     AuthFailed,
     Revoked,
+    /// The device is suspended because its subscription is not active
+    /// (`SUBSCRIPTION_INACTIVE`). Renewing restores access with the same
+    /// profile; retrying before that cannot help.
+    SubscriptionInactive,
     Incompatible,
     ProtocolError,
     /// Another device with the same profile took over the session.
@@ -70,7 +74,7 @@ impl FailureKind {
             RateLimited | ServerFull | ServerShutdown | SessionExpired | InternalError
             | ProtocolError | Provisioning => Scope::ServerTransient,
             PinMismatch | Incompatible | PolicyDenied => Scope::ServerPermanent,
-            AuthFailed | Revoked | Replaced => Scope::Account,
+            AuthFailed | Revoked | SubscriptionInactive | Replaced => Scope::Account,
             LocalError => Scope::Local,
         }
     }
@@ -103,6 +107,7 @@ impl FailureKind {
             "pin_mismatch" => PinMismatch,
             "AUTH_FAILED" | "ADDRESS_UNAVAILABLE" => AuthFailed,
             "DEVICE_REVOKED" => Revoked,
+            "subscription_inactive" | "SUBSCRIPTION_INACTIVE" => SubscriptionInactive,
             "incompatible" | "UNSUPPORTED_REVISION" | "UNSUPPORTED_CRITICAL_FIELD" => Incompatible,
             "SESSION_REPLACED" => Replaced,
             "provisioning" => Provisioning,
@@ -152,6 +157,12 @@ mod tests {
             FailureKind::ProtocolError
         );
         assert!(FailureKind::Revoked.is_permanent());
+        for id in ["SUBSCRIPTION_INACTIVE", "subscription_inactive"] {
+            let k = FailureKind::from_identifier(id);
+            assert_eq!(k, FailureKind::SubscriptionInactive);
+            assert_eq!(k.scope(), Scope::Account);
+            assert!(k.is_permanent());
+        }
         assert_eq!(
             classify_auth_failure(FailureKind::AuthFailed, 1000, 1010),
             FailureKind::Provisioning

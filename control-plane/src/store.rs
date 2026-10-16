@@ -15,7 +15,7 @@ use nyqorix_common::{Key32, Secret32};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const MIGRATIONS: &[&str] = &[
     // v1
@@ -68,6 +68,12 @@ const MIGRATIONS: &[&str] = &[
      );",
     // v2: diagnostics-only WireGuard key per device.
     "ALTER TABLE devices ADD COLUMN wg_probe_public_key TEXT;",
+    // v3: device owner (portal account label) and suspension (subscription
+    // not active: access paused, keys kept).
+    "ALTER TABLE devices ADD COLUMN owner TEXT;
+     ALTER TABLE devices ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE devices ADD COLUMN suspend_reason TEXT;
+     CREATE INDEX IF NOT EXISTS devices_owner ON devices (owner);",
 ];
 
 pub fn now() -> i64 {
@@ -109,9 +115,37 @@ pub struct DeviceRow {
     pub created_at: i64,
     pub revoked_at: Option<i64>,
     pub revoke_reason: Option<String>,
+    /// Account label set by whoever created the device (the portal uses
+    /// `tg:<telegram id>`); `None` for devices created by the administrator.
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Access paused (subscription not active); keys stay valid.
+    #[serde(default)]
+    pub suspended: bool,
+    #[serde(default)]
+    pub suspend_reason: Option<String>,
     pub last_seen: Option<i64>,
     pub rx_bytes: u64,
     pub tx_bytes: u64,
+}
+
+impl DeviceRow {
+    /// Neither revoked nor suspended.
+    pub fn has_access(&self) -> bool {
+        self.revoked_at.is_none() && !self.suspended
+    }
+}
+
+/// Result of [`Store::set_suspended`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuspendOutcome {
+    /// The flag changed (nodes get a new revision).
+    Changed,
+    /// Already in the requested state (the reason may have been updated).
+    Unchanged,
+    NotFound,
+    /// Revoked devices can be neither suspended nor resumed.
+    Revoked,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -143,6 +177,7 @@ pub struct NewDevice {
     pub wg_psk: Secret32,
     pub nqx_pin: String,
     pub wg_probe_public_key: Option<Key32>,
+    pub owner: Option<String>,
 }
 
 /// Storage interface. All mutating calls that affect nodes bump the revision.
@@ -183,8 +218,19 @@ pub trait Store: Send + Sync {
     /// Inserts a device with the next free address index (≥ 2, ≤ `max_index`).
     fn add_device(&self, d: NewDevice, max_index: u32, max_devices: u32) -> Result<DeviceRow>;
     fn devices(&self, include_secrets: bool) -> Result<Vec<DeviceRow>>;
+    /// Devices with this owner label (without secrets).
+    fn devices_by_owner(&self, owner: &str) -> Result<Vec<DeviceRow>>;
     fn device(&self, id: &str) -> Result<Option<DeviceRow>>;
     fn revoke_device(&self, id: &str, reason: Option<&str>) -> Result<bool>;
+    /// Suspends (`suspended = true`, optional reason) or resumes a device.
+    /// Bumps the revision only when the flag changes; repeating a suspend
+    /// with a new reason updates the reason.
+    fn set_suspended(
+        &self,
+        id: &str,
+        suspended: bool,
+        reason: Option<&str>,
+    ) -> Result<SuspendOutcome>;
     /// Replaces the keys of a device (after loss/compromise); un-revokes it.
     fn rekey_device(
         &self,
@@ -289,6 +335,9 @@ fn row_to_device(r: &rusqlite::Row<'_>, secrets: bool) -> rusqlite::Result<Devic
         created_at: r.get("created_at")?,
         revoked_at: r.get("revoked_at")?,
         revoke_reason: r.get("revoke_reason")?,
+        owner: r.get("owner")?,
+        suspended: r.get::<_, i64>("suspended")? != 0,
+        suspend_reason: r.get("suspend_reason")?,
         last_seen: r.get("last_seen")?,
         rx_bytes: r.get::<_, i64>("rx_bytes")? as u64,
         tx_bytes: r.get::<_, i64>("tx_bytes")? as u64,
@@ -509,10 +558,11 @@ impl Store for SqliteStore {
             bail!("no free tunnel addresses left");
         }
         tx.execute(
-            "INSERT INTO devices (id, name, addr_index, wg_public_key, wg_psk, nqx_pin, created_at, wg_probe_public_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO devices (id, name, addr_index, wg_public_key, wg_psk, nqx_pin, created_at, wg_probe_public_key, owner) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![d.id, d.name, idx, d.wg_public_key.to_base64(), d.wg_psk.to_base64(), d.nqx_pin,
                 now(),
-                d.wg_probe_public_key.map(|k| k.to_base64())
+                d.wg_probe_public_key.map(|k| k.to_base64()),
+                d.owner
             ],
         )?;
         Self::bump(&tx)?;
@@ -528,6 +578,15 @@ impl Store for SqliteStore {
         let mut st = c.prepare("SELECT * FROM devices ORDER BY created_at, id")?;
         let rows = st
             .query_map([], |r| row_to_device(r, include_secrets))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    fn devices_by_owner(&self, owner: &str) -> Result<Vec<DeviceRow>> {
+        let c = self.conn.lock().unwrap();
+        let mut st = c.prepare("SELECT * FROM devices WHERE owner = ?1 ORDER BY created_at, id")?;
+        let rows = st
+            .query_map(params![owner], |r| row_to_device(r, false))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -554,6 +613,48 @@ impl Store for SqliteStore {
         }
         tx.commit()?;
         Ok(n > 0)
+    }
+
+    fn set_suspended(
+        &self,
+        id: &str,
+        suspended: bool,
+        reason: Option<&str>,
+    ) -> Result<SuspendOutcome> {
+        let c = self.conn.lock().unwrap();
+        let tx = c.unchecked_transaction()?;
+        let cur: Option<(Option<i64>, i64, Option<String>)> = tx
+            .query_row(
+                "SELECT revoked_at, suspended, suspend_reason FROM devices WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((revoked_at, cur_suspended, cur_reason)) = cur else {
+            return Ok(SuspendOutcome::NotFound);
+        };
+        if revoked_at.is_some() {
+            return Ok(SuspendOutcome::Revoked);
+        }
+        let reason = if suspended { reason } else { None };
+        if (cur_suspended != 0) == suspended {
+            // Same state: only a new reason for a suspended device is recorded.
+            if suspended && reason.is_some() && reason != cur_reason.as_deref() {
+                tx.execute(
+                    "UPDATE devices SET suspend_reason = ?2 WHERE id = ?1",
+                    params![id, reason],
+                )?;
+            }
+            tx.commit()?;
+            return Ok(SuspendOutcome::Unchanged);
+        }
+        tx.execute(
+            "UPDATE devices SET suspended = ?2, suspend_reason = ?3 WHERE id = ?1",
+            params![id, i64::from(suspended), reason],
+        )?;
+        Self::bump(&tx)?;
+        tx.commit()?;
+        Ok(SuspendOutcome::Changed)
     }
 
     fn rekey_device(
@@ -664,6 +765,7 @@ mod tests {
             wg_psk: Secret32::new([b; 32]),
             nqx_pin: format!("{b:02x}").repeat(32),
             wg_probe_public_key: Some(Key32([b ^ 0xff; 32])),
+            owner: None,
         }
     }
 
@@ -752,6 +854,211 @@ mod tests {
         assert!(s
             .update_server("nope", Some("x"), None, None, None)
             .is_err());
+    }
+
+    #[test]
+    fn owner_filter_and_suspension() {
+        let s = SqliteStore::in_memory().unwrap();
+        let mut a = nd("a", 1);
+        a.owner = Some("tg:1".into());
+        assert_eq!(
+            s.add_device(a, 100, 10).unwrap().owner.as_deref(),
+            Some("tg:1")
+        );
+        let mut b = nd("b", 2);
+        b.owner = Some("tg:2".into());
+        s.add_device(b, 100, 10).unwrap();
+        s.add_device(nd("c", 3), 100, 10).unwrap();
+        let ids = |v: Vec<DeviceRow>| v.into_iter().map(|d| d.id).collect::<Vec<_>>();
+        assert_eq!(ids(s.devices_by_owner("tg:1").unwrap()), vec!["a"]);
+        assert!(s.devices_by_owner("tg:3").unwrap().is_empty());
+        assert!(s.devices_by_owner("tg:1").unwrap()[0].wg_psk.is_none());
+        assert!(s.device("c").unwrap().unwrap().owner.is_none());
+
+        let r0 = s.revision().unwrap();
+        assert_eq!(
+            s.set_suspended("a", true, Some("subscription expired"))
+                .unwrap(),
+            SuspendOutcome::Changed
+        );
+        let r1 = s.revision().unwrap();
+        assert!(r1 > r0, "nodes must learn about the suspension");
+        let d = s.device("a").unwrap().unwrap();
+        assert!(d.suspended && !d.has_access());
+        assert_eq!(d.suspend_reason.as_deref(), Some("subscription expired"));
+        // Idempotent: same state, no new revision; a new reason is recorded.
+        assert_eq!(
+            s.set_suspended("a", true, None).unwrap(),
+            SuspendOutcome::Unchanged
+        );
+        assert_eq!(
+            s.device("a").unwrap().unwrap().suspend_reason.as_deref(),
+            Some("subscription expired")
+        );
+        assert_eq!(
+            s.set_suspended("a", true, Some("blocked")).unwrap(),
+            SuspendOutcome::Unchanged
+        );
+        assert_eq!(
+            s.device("a").unwrap().unwrap().suspend_reason.as_deref(),
+            Some("blocked")
+        );
+        assert_eq!(s.revision().unwrap(), r1);
+        // Resume clears the reason and bumps the revision once.
+        assert_eq!(
+            s.set_suspended("a", false, Some("ignored")).unwrap(),
+            SuspendOutcome::Changed
+        );
+        let d = s.device("a").unwrap().unwrap();
+        assert!(!d.suspended && d.suspend_reason.is_none() && d.has_access());
+        let r2 = s.revision().unwrap();
+        assert!(r2 > r1);
+        assert_eq!(
+            s.set_suspended("a", false, None).unwrap(),
+            SuspendOutcome::Unchanged
+        );
+        assert_eq!(s.revision().unwrap(), r2);
+        assert_eq!(
+            s.set_suspended("nope", true, None).unwrap(),
+            SuspendOutcome::NotFound
+        );
+        // Revoked devices can be neither suspended nor resumed.
+        s.revoke_device("b", None).unwrap();
+        assert_eq!(
+            s.set_suspended("b", true, None).unwrap(),
+            SuspendOutcome::Revoked
+        );
+        assert_eq!(
+            s.set_suspended("b", false, None).unwrap(),
+            SuspendOutcome::Revoked
+        );
+        // New keys do not lift a suspension.
+        s.set_suspended("a", true, None).unwrap();
+        let r = s
+            .rekey_device(
+                "a",
+                Key32([8; 32]),
+                Secret32::new([8; 32]),
+                &"88".repeat(32),
+                None,
+            )
+            .unwrap();
+        assert!(r.suspended);
+    }
+
+    #[test]
+    fn migrates_v2_database_preserving_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("control.db");
+        // A database written by the previous release (schema v2): its schema
+        // is exactly the first two migrations, which never change.
+        {
+            let c = Connection::open(&p).unwrap();
+            c.execute_batch(MIGRATIONS[0]).unwrap();
+            c.execute_batch(MIGRATIONS[1]).unwrap();
+            c.execute_batch(
+                r#"INSERT INTO meta (key, value) VALUES ('schema_version', '2'), ('revision', '17'),
+                     ('setting.profile', '{"dns":["9.9.9.9"],"allow_experimental":true,"allowed_transports":[]}');
+                   INSERT INTO servers (id, name, country, host, node_token_hash, created_at, applied_revision, last_seen)
+                     VALUES ('fra', 'Frankfurt', 'DE', '203.0.113.1', 'tokenhash', 100, 17, 200);
+                   INSERT INTO sessions (server_id, device_id, transport, rx_bytes, tx_bytes, age_s, rtt_ms, reported_at)
+                     VALUES ('fra', 'old', 'wireguard', 1, 2, 3, NULL, 200);
+                   INSERT INTO audit (ts, actor, action, target, detail) VALUES (5, 'admin', 'device.add', 'old', 'phone');"#,
+            )
+            .unwrap();
+            for (id, idx, b, revoked) in [("old", 2, 1u8, None), ("gone", 3, 2u8, Some(150i64))] {
+                c.execute(
+                    "INSERT INTO devices (id, name, addr_index, wg_public_key, wg_psk, nqx_pin, created_at,
+                       revoked_at, revoke_reason, last_seen, rx_bytes, tx_bytes, wg_probe_public_key)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 100, ?7, ?8, 190, 1000, 2000, ?9)",
+                    params![
+                        id,
+                        format!("{id} phone"),
+                        idx,
+                        Key32([b; 32]).to_base64(),
+                        Secret32::new([b; 32]).to_base64(),
+                        format!("{b:02x}").repeat(32),
+                        revoked,
+                        revoked.map(|_| "lost"),
+                        Key32([b ^ 0xff; 32]).to_base64(),
+                    ],
+                )
+                .unwrap();
+            }
+        }
+        let s = SqliteStore::open(&p).unwrap();
+        let version: String = s
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'schema_version'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION.to_string());
+        assert_eq!(SCHEMA_VERSION, 3);
+        assert_eq!(s.revision().unwrap(), 17, "revision preserved");
+        assert!(s
+            .get_setting("profile")
+            .unwrap()
+            .unwrap()
+            .contains("9.9.9.9"));
+        let servers = s.servers().unwrap();
+        assert_eq!(
+            (
+                servers.len(),
+                servers[0].applied_revision,
+                servers[0].last_seen
+            ),
+            (1, 17, Some(200))
+        );
+        assert_eq!(s.server_by_token("tokenhash").unwrap().unwrap().id, "fra");
+        assert_eq!(s.sessions(0).unwrap().len(), 1);
+        assert_eq!(s.audit_log(10).unwrap()[0].target.as_deref(), Some("old"));
+
+        let devs = s.devices(true).unwrap();
+        assert_eq!(devs.len(), 2);
+        let old = devs.iter().find(|d| d.id == "old").unwrap();
+        assert_eq!(old.name, "old phone");
+        assert_eq!(old.addr_index, 2);
+        assert_eq!(old.wg_public_key, Key32([1; 32]));
+        assert_eq!(old.wg_psk.as_ref().unwrap().expose(), &[1; 32]);
+        assert_eq!(old.nqx_pin, "01".repeat(32));
+        assert_eq!(old.wg_probe_public_key, Some(Key32([0xfe; 32])));
+        assert_eq!(
+            (old.created_at, old.last_seen, old.rx_bytes, old.tx_bytes),
+            (100, Some(190), 1000, 2000)
+        );
+        assert!(old.revoked_at.is_none() && old.has_access());
+        // New columns get neutral values.
+        assert!(old.owner.is_none() && !old.suspended && old.suspend_reason.is_none());
+        let gone = devs.iter().find(|d| d.id == "gone").unwrap();
+        assert_eq!(
+            (gone.revoked_at, gone.revoke_reason.as_deref()),
+            (Some(150), Some("lost"))
+        );
+
+        // New features work on the migrated database.
+        assert_eq!(
+            s.set_suspended("old", true, Some("subscription expired"))
+                .unwrap(),
+            SuspendOutcome::Changed
+        );
+        assert!(s.revision().unwrap() > 17);
+        assert_eq!(
+            s.set_suspended("gone", true, None).unwrap(),
+            SuspendOutcome::Revoked
+        );
+        let mut n = nd("new", 9);
+        n.owner = Some("tg:42".into());
+        assert_eq!(s.add_device(n, 100, 10).unwrap().addr_index, 4);
+        drop(s);
+        // Reopening does not migrate again and keeps everything.
+        let s = SqliteStore::open(&p).unwrap();
+        assert!(s.device("old").unwrap().unwrap().suspended);
+        assert_eq!(s.devices_by_owner("tg:42").unwrap().len(), 1);
     }
 
     #[test]

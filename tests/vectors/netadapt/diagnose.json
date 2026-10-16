@@ -97,6 +97,31 @@
       "verdict": "access_revoked", "recommendation": null
     },
     {
+      "name": "subscription inactive",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "wireguard"}, "outcome": "failed", "kind": "timeout"},
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "subscription_inactive"},
+        {"key": {"server_id": "fra", "transport": "nqx-tls"}, "outcome": "failed", "kind": "subscription_inactive"}
+      ]},
+      "verdict": "subscription_inactive", "recommendation": null
+    },
+    {
+      "name": "subscription inactive is account-wide even if another server answered",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "subscription_inactive"},
+        {"key": {"server_id": "ams", "transport": "wireguard"}, "outcome": "ok", "rtt_ms": 30.0}
+      ]},
+      "verdict": "subscription_inactive", "recommendation": {"server_id": "ams", "transport": "wireguard"}
+    },
+    {
+      "name": "revoked takes precedence over subscription inactive",
+      "report": {"network_available": true, "probes": [
+        {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "subscription_inactive"},
+        {"key": {"server_id": "ams", "transport": "nqx-quic"}, "outcome": "failed", "kind": "revoked"}
+      ]},
+      "verdict": "access_revoked", "recommendation": null
+    },
+    {
       "name": "not registered",
       "report": {"network_available": true, "probes": [
         {"key": {"server_id": "fra", "transport": "nqx-quic"}, "outcome": "failed", "kind": "auth_failed"}

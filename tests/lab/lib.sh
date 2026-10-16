@@ -145,6 +145,7 @@ database = "$LAB/state/control.db"
 admin_listen = "127.0.0.1:7800"
 node_listen = "127.0.0.1:7801"
 admin_token_file = "$LAB/etc/admin.token"
+portal_token_file = "$LAB/etc/portal.token"
 [profiles]
 dns = ["$NET_IP"]
 allow_experimental = true
@@ -185,6 +186,8 @@ EOF
 }
 
 ctl() { inns $NS_S "$BIN/nyqctl" --token-file "$LAB/etc/admin.token" "$@"; }
+# Same CLI with the portal's token (audited as "portal").
+ctl_portal() { inns $NS_S "$BIN/nyqctl" --token-file "$LAB/etc/portal.token" "$@"; }
 node_reported() { ctl --json server list | jq -e '.[0].server.info != null' >/dev/null; }
 
 control_start() {

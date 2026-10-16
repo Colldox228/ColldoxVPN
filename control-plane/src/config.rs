@@ -22,6 +22,22 @@ pub struct Config {
     pub node_listen: SocketAddr,
     #[serde(default = "default_admin_token")]
     pub admin_token_file: PathBuf,
+    /// Optional second admin-API token for the Nyqorix portal (Telegram bot
+    /// and website), e.g.:
+    ///
+    /// ```toml
+    /// portal_token_file = "/etc/nyqorix/portal/control.token"
+    /// ```
+    ///
+    /// `nyqorix-control init` creates the file if it is missing (256-bit
+    /// random token, mode 0600, like `admin_token_file`). The API accepts it
+    /// with the same rights and the same brute-force lockout as the admin
+    /// token, but the audit log records its actions as `portal` (the admin
+    /// token's as `admin`). To revoke only the portal's access: delete the
+    /// file, run `init` (new token), restart the service and give the portal
+    /// the new token. Not set (default) — only the admin token works.
+    #[serde(default)]
+    pub portal_token_file: Option<PathBuf>,
     #[serde(default)]
     pub profiles: ProfileDefaults,
     #[serde(default = "default_max_devices")]
@@ -92,6 +108,35 @@ impl Config {
         if self.profiles.dns.is_empty() || self.profiles.dns.len() > 4 {
             bail!("profiles.dns must list 1..4 resolvers");
         }
+        if self.portal_token_file.as_ref() == Some(&self.admin_token_file) {
+            bail!("portal_token_file must differ from admin_token_file");
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portal_token_file_is_optional() {
+        let c: Config = toml::from_str("").unwrap();
+        c.validate().unwrap();
+        assert!(c.portal_token_file.is_none());
+        let c: Config =
+            toml::from_str("portal_token_file = \"/etc/nyqorix/portal/control.token\"").unwrap();
+        c.validate().unwrap();
+        assert_eq!(
+            c.portal_token_file.as_deref(),
+            Some(Path::new("/etc/nyqorix/portal/control.token"))
+        );
+        let c: Config =
+            toml::from_str("admin_token_file = \"/etc/t\"\nportal_token_file = \"/etc/t\"")
+                .unwrap();
+        assert!(
+            c.validate().is_err(),
+            "the two tokens must be different files"
+        );
     }
 }

@@ -7,6 +7,7 @@
 //! nyqorix-client show    --profile phone.nyqorix
 //! ```
 
+mod messages;
 mod probe;
 mod routes;
 mod tunnel;
@@ -98,38 +99,6 @@ fn load_profile(path: &PathBuf) -> Result<Profile> {
     Ok(Profile::parse_any(&text)?)
 }
 
-fn wg_config(p: &Profile, server_id: &str) -> Result<String> {
-    let s = p.server(server_id).context("server not found in profile")?;
-    let wg = s.wg.as_ref().context("server has no WireGuard endpoint")?;
-    let mut addrs = Vec::new();
-    if let Some(a) = wg.ipv4 {
-        addrs.push(a.to_string());
-    }
-    if let Some(a) = wg.ipv6 {
-        addrs.push(a.to_string());
-    }
-    let dns: Vec<String> = p.dns.iter().map(|d| d.to_string()).collect();
-    let host = if s.host.contains(':') {
-        format!("[{}]", s.host)
-    } else {
-        s.host.clone()
-    };
-    Ok(format!(
-        "# {} — {} ({})\n[Interface]\nPrivateKey = {}\nAddress = {}\nDNS = {}\nMTU = {}\n\n[Peer]\nPublicKey = {}\nPresharedKey = {}\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = {}:{}\nPersistentKeepalive = 25\n",
-        p.provider,
-        p.device_name,
-        s.name,
-        p.wg_private_key.to_base64(),
-        addrs.join(", "),
-        dns.join(", "),
-        wg.mtu,
-        wg.public_key,
-        p.wg_preshared_key.to_base64(),
-        host,
-        wg.port
-    ))
-}
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -209,7 +178,10 @@ async fn main() -> Result<()> {
         }
         Cmd::WgConfig { profile, server } => {
             let profile = load_profile(&profile)?;
-            print!("{}", wg_config(&profile, &server)?);
+            print!(
+                "{}",
+                nyqorix_common::profile::wireguard_config(&profile, &server)?
+            );
         }
         Cmd::Show { profile } => {
             let p = load_profile(&profile)?;

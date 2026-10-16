@@ -1,13 +1,13 @@
 //! Nyqorix VPN control plane server.
 //!
 //! ```text
-//! nyqorix-control init --config /etc/nyqorix/control.toml   # create DB and admin token
+//! nyqorix-control init --config /etc/nyqorix/control.toml   # create DB and API tokens
 //! nyqorix-control run  --config /etc/nyqorix/control.toml
 //! ```
 
 use std::net::SocketAddr;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{bail, Context, Result};
@@ -31,15 +31,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Create the database and the admin token file if missing (idempotent).
+    /// Create the database and the token files (admin; portal if
+    /// `portal_token_file` is set) if missing (idempotent).
     Init,
     Run,
 }
 
-fn read_token(path: &PathBuf) -> Result<String> {
+fn read_token(path: &Path, label: &str) -> Result<String> {
     let meta = std::fs::metadata(path).with_context(|| {
         format!(
-            "admin token {} not found (run `nyqorix-control init`)",
+            "{label} token {} not found (run `nyqorix-control init`)",
             path.display()
         )
     })?;
@@ -52,9 +53,30 @@ fn read_token(path: &PathBuf) -> Result<String> {
     }
     let t = std::fs::read_to_string(path)?.trim().to_string();
     if t.len() < 32 {
-        bail!("admin token in {} is too short", path.display());
+        bail!("{label} token in {} is too short", path.display());
     }
     Ok(t)
+}
+
+/// Creates a token file (256-bit random token, mode 0600) unless it exists.
+fn ensure_token_file(path: &Path, label: &str) -> Result<()> {
+    if path.exists() {
+        println!("{label} token already exists: {}", path.display());
+        return Ok(());
+    }
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .with_context(|| format!("creating {}", path.display()))?;
+    use std::io::Write;
+    writeln!(f, "{}", new_token())?;
+    println!("{label} token created: {}", path.display());
+    Ok(())
 }
 
 async fn shutdown() {
@@ -72,41 +94,39 @@ async fn main() -> Result<()> {
         Cmd::Init => {
             SqliteStore::open(&cfg.database)?;
             std::fs::set_permissions(&cfg.database, std::fs::Permissions::from_mode(0o600))?;
-            if cfg.admin_token_file.exists() {
-                println!(
-                    "admin token already exists: {}",
-                    cfg.admin_token_file.display()
-                );
-            } else {
-                if let Some(d) = cfg.admin_token_file.parent() {
-                    std::fs::create_dir_all(d)?;
-                }
-                let mut f = std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .mode(0o600)
-                    .open(&cfg.admin_token_file)?;
-                use std::io::Write;
-                writeln!(f, "{}", new_token())?;
-                println!("admin token created: {}", cfg.admin_token_file.display());
+            ensure_token_file(&cfg.admin_token_file, "admin")?;
+            if let Some(p) = &cfg.portal_token_file {
+                ensure_token_file(p, "portal")?;
             }
             println!("database ready: {}", cfg.database.display());
         }
         Cmd::Run => {
-            let token = read_token(&cfg.admin_token_file)?;
+            let token = read_token(&cfg.admin_token_file, "admin")?;
+            let portal_token = match &cfg.portal_token_file {
+                Some(p) => Some(read_token(p, "portal")?),
+                None => None,
+            };
+            if portal_token.as_deref() == Some(token.as_str()) {
+                bail!("the portal token must differ from the admin token");
+            }
             let store = SqliteStore::open(&cfg.database)?;
             for (name, addr) in [("admin", cfg.admin_listen), ("node", cfg.node_listen)] {
                 if !addr.ip().is_loopback() {
                     warn!(%addr, "{name} API is not bound to localhost — make sure a firewall restricts it");
                 }
             }
-            let app = Arc::new(App::new(
+            let mut app = App::new(
                 Service {
                     store: Box::new(store),
                     cfg: cfg.clone(),
                 },
                 &token,
-            ));
+            );
+            if let Some(t) = &portal_token {
+                app = app.with_portal_token(t);
+                info!("portal token enabled (audited as \"portal\")");
+            }
+            let app = Arc::new(app);
             let admin = tokio::net::TcpListener::bind(cfg.admin_listen)
                 .await
                 .context("binding admin API")?;

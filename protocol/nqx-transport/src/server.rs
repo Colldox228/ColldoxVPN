@@ -36,7 +36,14 @@ pub enum AuthDecision {
     Allow(DeviceGrant),
     Unknown,
     Revoked,
+    /// Known device whose access is paused (subscription not active). The
+    /// keys stay valid: access returns when the device is resumed.
+    Suspended,
 }
+
+/// Reason text sent with `SUBSCRIPTION_INACTIVE` (handshake refusal and
+/// closing of live sessions).
+pub const SUSPENDED_REASON: &str = "subscription is not active";
 
 /// Source of truth for "is this device key allowed" (implemented by the node).
 pub trait DeviceRegistry: Send + Sync + 'static {
@@ -107,6 +114,7 @@ pub struct ServerMetrics {
     pub handshakes_failed: AtomicU64,
     pub auth_unknown: AtomicU64,
     pub auth_revoked: AtomicU64,
+    pub auth_suspended: AtomicU64,
     pub refused_rate_limit: AtomicU64,
     pub retries_sent: AtomicU64,
     pub sessions_replaced: AtomicU64,
@@ -780,6 +788,18 @@ async fn setup_session<T: PacketIo>(
                 None,
                 ErrorCode::DeviceRevoked,
                 "access for this device was revoked",
+                None,
+            )
+            .await);
+        }
+        AuthDecision::Suspended => {
+            sh.metrics.auth_suspended.fetch_add(1, Ordering::Relaxed);
+            info!(pin = %&pin.to_hex()[..16], "suspended device attempted to connect");
+            return Err(reject(
+                conn,
+                None,
+                ErrorCode::SubscriptionInactive,
+                SUSPENDED_REASON,
                 None,
             )
             .await);

@@ -31,6 +31,7 @@ enum class Verdict {
     @SerialName("server_busy") SERVER_BUSY,
     @SerialName("server_identity_mismatch") SERVER_IDENTITY_MISMATCH,
     @SerialName("access_revoked") ACCESS_REVOKED,
+    @SerialName("subscription_inactive") SUBSCRIPTION_INACTIVE,
     @SerialName("not_registered") NOT_REGISTERED,
     @SerialName("incompatible") INCOMPATIBLE,
 }
@@ -68,6 +69,7 @@ fun diagnose(r: ProbeReport): Diagnosis {
         !r.networkAvailable -> Verdict.NO_NETWORK
         any(FailureKind.PIN_MISMATCH) -> Verdict.SERVER_IDENTITY_MISMATCH
         any(FailureKind.REVOKED) -> Verdict.ACCESS_REVOKED
+        any(FailureKind.SUBSCRIPTION_INACTIVE) -> Verdict.SUBSCRIPTION_INACTIVE
         working.isEmpty() && any(FailureKind.AUTH_FAILED) -> Verdict.NOT_REGISTERED
         working.isEmpty() && any(FailureKind.INCOMPATIBLE) -> Verdict.INCOMPATIBLE
         working.isNotEmpty() -> {

@@ -204,6 +204,18 @@ async fn handle_tcp<T: PacketIo>(
             .await;
             return Err("revoked".into());
         }
+        Some(AuthDecision::Suspended) => {
+            sh.metrics.auth_suspended.fetch_add(1, Ordering::Relaxed);
+            sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);
+            send_error(
+                &mut tls,
+                ErrorCode::SubscriptionInactive,
+                crate::server::SUSPENDED_REASON,
+                None,
+            )
+            .await;
+            return Err("suspended".into());
+        }
         _ => {
             sh.metrics.auth_unknown.fetch_add(1, Ordering::Relaxed);
             sh.metrics.handshakes_failed.fetch_add(1, Ordering::Relaxed);

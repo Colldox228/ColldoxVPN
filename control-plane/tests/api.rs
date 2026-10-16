@@ -18,16 +18,25 @@ use nyqorix_control::store::SqliteStore;
 use serde_json::json;
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
+const PORTAL_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba9876543210";
 
 async fn start() -> (SocketAddr, SocketAddr) {
+    start_with(None).await
+}
+
+async fn start_with(portal_token: Option<&str>) -> (SocketAddr, SocketAddr) {
     let cfg: Config = toml::from_str("product_name = \"TestVPN\"").unwrap();
-    let app = Arc::new(App::new(
+    let mut app = App::new(
         Service {
             store: Box::new(SqliteStore::in_memory().unwrap()),
             cfg,
         },
         TOKEN,
-    ));
+    );
+    if let Some(t) = portal_token {
+        app = app.with_portal_token(t);
+    }
+    let app = Arc::new(app);
     let a = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let n = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (aa, na) = (a.local_addr().unwrap(), n.local_addr().unwrap());
@@ -331,4 +340,395 @@ async fn admin_auth_is_enforced_and_throttled() {
         .unwrap_err()
         .to_string()
         .contains("429"));
+}
+
+/// Registers a server and lets its "node" report, so devices can be issued.
+async fn ready_server(c: &AdminClient, node: SocketAddr) -> String {
+    let v = c
+        .call(
+            Method::POST,
+            "/admin/v1/servers",
+            Some(json!({"id": "fra-1", "name": "Frankfurt", "host": "203.0.113.10"})),
+        )
+        .await
+        .unwrap();
+    let node_token = v["node_token"].as_str().unwrap().to_string();
+    let rep = NodeReport {
+        server_id: "fra-1".into(),
+        applied_revision: 0,
+        uptime_s: 1,
+        info: info(),
+        sessions: vec![],
+        health: NodeHealth::default(),
+    };
+    let (s, _) = node_call(
+        node,
+        Method::POST,
+        "/node/v1/report",
+        &node_token,
+        Some(serde_json::to_string(&rep).unwrap()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    node_token
+}
+
+async fn node_state(node: SocketAddr, token: &str) -> NodeState {
+    let (s, body) = node_call(node, Method::GET, "/node/v1/state", token, None).await;
+    assert_eq!(s, StatusCode::OK);
+    serde_json::from_slice(&body).unwrap()
+}
+
+fn node_device<'a>(st: &'a NodeState, id: &str) -> &'a nyqorix_common::api::NodeDevice {
+    st.devices.iter().find(|d| d.id == id).unwrap()
+}
+
+#[tokio::test]
+async fn owner_filter_suspend_resume_and_portal_token() {
+    let (admin, node) = start_with(Some(PORTAL_TOKEN)).await;
+    let base = format!("http://{admin}");
+    let c = AdminClient::new(&base, TOKEN.into());
+    let portal = AdminClient::new(&base, PORTAL_TOKEN.into());
+    let node_token = ready_server(&c, node).await;
+
+    // The portal token works for the whole admin API.
+    assert_eq!(
+        portal
+            .call(Method::GET, "/admin/v1/status", None)
+            .await
+            .unwrap()["product"],
+        "TestVPN"
+    );
+
+    // Owner is optional and validated.
+    let a = portal
+        .call(
+            Method::POST,
+            "/admin/v1/devices",
+            Some(json!({"name": "123456789:Телефон", "owner": "tg:123456789"})),
+        )
+        .await
+        .unwrap();
+    assert_eq!(a["device"]["owner"], "tg:123456789");
+    assert_eq!(a["device"]["suspended"], false);
+    assert!(a["device"]["suspend_reason"].is_null());
+    let a_id = a["device"]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        Profile::parse_any(a["link"].as_str().unwrap())
+            .unwrap()
+            .device_id,
+        a_id
+    );
+    let b = portal
+        .call(
+            Method::POST,
+            "/admin/v1/devices",
+            Some(json!({"name": "987:Ноутбук", "owner": "tg:987"})),
+        )
+        .await
+        .unwrap();
+    let b_id = b["device"]["id"].as_str().unwrap().to_string();
+    let plain = c
+        .call(
+            Method::POST,
+            "/admin/v1/devices",
+            Some(json!({"name": "admin box"})),
+        )
+        .await
+        .unwrap();
+    assert!(plain["device"]["owner"].is_null());
+    for bad in ["", "tg 1", "tg:1/2", "владелец", &"x".repeat(65)] {
+        let e = portal
+            .call(
+                Method::POST,
+                "/admin/v1/devices",
+                Some(json!({"name": "x", "owner": bad})),
+            )
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("400"), "owner {bad:?}: {e}");
+    }
+
+    // GET ?owner= filters; every device carries owner/suspended/suspend_reason.
+    let mine = c
+        .call(Method::GET, "/admin/v1/devices?owner=tg:123456789", None)
+        .await
+        .unwrap();
+    let mine = mine.as_array().unwrap();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0]["id"], a_id.as_str());
+    let encoded = c
+        .call(Method::GET, "/admin/v1/devices?owner=tg%3A987", None)
+        .await
+        .unwrap();
+    assert_eq!(encoded.as_array().unwrap()[0]["id"], b_id.as_str());
+    assert!(c
+        .call(Method::GET, "/admin/v1/devices?owner=tg:5", None)
+        .await
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let all = c
+        .call(Method::GET, "/admin/v1/devices", None)
+        .await
+        .unwrap();
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    for d in all.as_array().unwrap() {
+        let o = d.as_object().unwrap();
+        for k in ["owner", "suspended", "suspend_reason"] {
+            assert!(o.contains_key(k), "{k} missing in {d}");
+        }
+    }
+    let e = c
+        .call(Method::GET, "/admin/v1/devices?owner=bad%20owner", None)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("400"), "{e}");
+
+    // Suspend: 204, nodes get a new revision with the device suspended.
+    let st0 = node_state(node, &node_token).await;
+    assert!(node_device(&st0, &a_id).has_access());
+    let (s, body) = node_call(
+        admin,
+        Method::POST,
+        &format!("/admin/v1/devices/{a_id}/suspend"),
+        PORTAL_TOKEN,
+        Some(json!({"reason": "subscription expired"}).to_string()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{body:?}");
+    let st1 = node_state(node, &node_token).await;
+    assert!(st1.revision > st0.revision);
+    let nd = node_device(&st1, &a_id);
+    assert!(nd.suspended && !nd.has_access());
+    assert!(
+        nd.revoked,
+        "suspended devices are also marked revoked so older nodes fail closed"
+    );
+    assert_eq!(
+        nd.wg_public_key,
+        node_device(&st0, &a_id).wg_public_key,
+        "keys unchanged"
+    );
+    assert!(
+        node_device(&st1, &b_id).has_access(),
+        "other devices unaffected"
+    );
+    let d = &c
+        .call(Method::GET, "/admin/v1/devices?owner=tg:123456789", None)
+        .await
+        .unwrap()[0];
+    assert_eq!(
+        (d["suspended"].as_bool(), d["suspend_reason"].as_str()),
+        (Some(true), Some("subscription expired"))
+    );
+    let status = c.call(Method::GET, "/admin/v1/status", None).await.unwrap();
+    assert_eq!(
+        (
+            status["devices_active"].as_u64(),
+            status["devices_suspended"].as_u64()
+        ),
+        (Some(2), Some(1))
+    );
+
+    // Idempotent: repeating (also with an empty body) changes nothing for nodes.
+    for body in [
+        Some(json!({"reason": "subscription expired"}).to_string()),
+        None,
+    ] {
+        let (s, _) = node_call(
+            admin,
+            Method::POST,
+            &format!("/admin/v1/devices/{a_id}/suspend"),
+            PORTAL_TOKEN,
+            body,
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let (s, _) = node_call(
+        node,
+        Method::GET,
+        &format!("/node/v1/state?known_revision={}", st1.revision),
+        &node_token,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_MODIFIED);
+
+    // A reissued profile does not lift the suspension.
+    let re = c
+        .call(
+            Method::POST,
+            &format!("/admin/v1/devices/{a_id}/reissue"),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(re["device"]["suspended"], true);
+    assert!(node_device(&node_state(node, &node_token).await, &a_id).suspended);
+
+    // Resume: 204, access back with the same (current) keys, idempotent.
+    let before_resume = node_state(node, &node_token).await;
+    for _ in 0..2 {
+        let (s, _) = node_call(
+            admin,
+            Method::POST,
+            &format!("/admin/v1/devices/{a_id}/resume"),
+            PORTAL_TOKEN,
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let st2 = node_state(node, &node_token).await;
+    assert!(st2.revision > before_resume.revision);
+    let nd = node_device(&st2, &a_id);
+    assert!(nd.has_access() && !nd.revoked && !nd.suspended);
+    assert_eq!(
+        nd.wg_public_key,
+        node_device(&before_resume, &a_id).wg_public_key
+    );
+    let d = &c
+        .call(Method::GET, "/admin/v1/devices?owner=tg:123456789", None)
+        .await
+        .unwrap()[0];
+    assert_eq!(d["suspended"], false);
+    assert!(d["suspend_reason"].is_null());
+
+    // Validation and errors: 400 bad reason, 404 unknown, 409 revoked.
+    for bad in [
+        json!({"reason": "x".repeat(201)}).to_string(),
+        json!({"reason": "line\nbreak"}).to_string(),
+        "{not json".to_string(),
+        json!({"reason": "ok", "extra": 1}).to_string(),
+    ] {
+        let (s, _) = node_call(
+            admin,
+            Method::POST,
+            &format!("/admin/v1/devices/{b_id}/suspend"),
+            TOKEN,
+            Some(bad.clone()),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    // 200 characters (not bytes) are fine.
+    let (s, _) = node_call(
+        admin,
+        Method::POST,
+        &format!("/admin/v1/devices/{b_id}/suspend"),
+        TOKEN,
+        Some(json!({"reason": "я".repeat(200)}).to_string()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    for action in ["suspend", "resume"] {
+        let (s, _) = node_call(
+            admin,
+            Method::POST,
+            &format!("/admin/v1/devices/no-such-device/{action}"),
+            TOKEN,
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "{action}");
+    }
+    c.call(
+        Method::POST,
+        &format!("/admin/v1/devices/{b_id}/revoke"),
+        Some(json!({"reason": "lost"})),
+    )
+    .await
+    .unwrap();
+    for action in ["suspend", "resume"] {
+        let (s, body) = node_call(
+            admin,
+            Method::POST,
+            &format!("/admin/v1/devices/{b_id}/{action}"),
+            PORTAL_TOKEN,
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::CONFLICT, "{action}");
+        assert!(String::from_utf8_lossy(&body).contains("revoked"));
+    }
+    let nb = node_device(&node_state(node, &node_token).await, &b_id).clone();
+    assert!(nb.revoked && !nb.suspended, "revoked wins: DEVICE_REVOKED");
+
+    // Audit: portal actions are attributed to "portal", admin ones to "admin".
+    let audit = c
+        .call(Method::GET, "/admin/v1/audit?limit=100", None)
+        .await
+        .unwrap();
+    let entries: Vec<(String, String, String)> = audit
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["actor"].as_str().unwrap().to_string(),
+                a["action"].as_str().unwrap().to_string(),
+                a["target"].as_str().unwrap_or("").to_string(),
+            )
+        })
+        .collect();
+    let has = |actor: &str, action: &str, target: &str| {
+        entries
+            .iter()
+            .any(|e| e.0 == actor && e.1 == action && (target.is_empty() || e.2 == target))
+    };
+    assert!(has("portal", "device.add", &a_id), "{entries:?}");
+    assert!(has("portal", "device.suspend", &a_id), "{entries:?}");
+    assert!(has("portal", "device.resume", &a_id), "{entries:?}");
+    assert!(has("admin", "device.add", ""), "{entries:?}");
+    assert!(has("admin", "device.reissue", &a_id), "{entries:?}");
+    assert!(has("admin", "device.suspend", &b_id), "{entries:?}");
+    assert!(has("admin", "device.revoke", &b_id), "{entries:?}");
+    assert!(!entries
+        .iter()
+        .any(|e| e.0 == "portal" && e.1 == "device.revoke"));
+    let add = audit
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["action"] == "device.add" && a["target"] == a_id.as_str())
+        .unwrap();
+    assert!(add["detail"].as_str().unwrap().contains("tg:123456789"));
+}
+
+#[tokio::test]
+async fn portal_token_only_when_configured_and_shares_lockout() {
+    // Without portal_token_file the portal token is just a wrong token.
+    let (admin, _) = start().await;
+    let e = AdminClient::new(&format!("http://{admin}"), PORTAL_TOKEN.into())
+        .call(Method::GET, "/admin/v1/status", None)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("401"), "{e}");
+
+    // With it, both tokens work, and failed guesses lock out both.
+    let (admin, _) = start_with(Some(PORTAL_TOKEN)).await;
+    let base = format!("http://{admin}");
+    let portal = AdminClient::new(&base, PORTAL_TOKEN.into());
+    portal
+        .call(Method::GET, "/admin/v1/status", None)
+        .await
+        .unwrap();
+    let bad = AdminClient::new(&base, "nope".into());
+    for _ in 0..10 {
+        let e = bad
+            .call(Method::GET, "/admin/v1/status", None)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("401"), "{e}");
+    }
+    for t in [PORTAL_TOKEN, TOKEN] {
+        let e = AdminClient::new(&base, t.into())
+            .call(Method::GET, "/admin/v1/status", None)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("429"), "{e}");
+    }
 }

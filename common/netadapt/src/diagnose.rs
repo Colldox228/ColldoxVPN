@@ -57,6 +57,8 @@ pub enum Verdict {
     ServerBusy,
     ServerIdentityMismatch,
     AccessRevoked,
+    /// The server refused the device because its subscription is not active.
+    SubscriptionInactive,
     NotRegistered,
     Incompatible,
 }
@@ -116,6 +118,9 @@ pub fn diagnose(r: &ProbeReport) -> Diagnosis {
         Verdict::ServerIdentityMismatch
     } else if any(FailureKind::Revoked) {
         Verdict::AccessRevoked
+    } else if any(FailureKind::SubscriptionInactive) {
+        // Account-wide: no other server or transport will accept the device.
+        Verdict::SubscriptionInactive
     } else if working.is_empty() && any(FailureKind::AuthFailed) {
         Verdict::NotRegistered
     } else if working.is_empty() && any(FailureKind::Incompatible) {

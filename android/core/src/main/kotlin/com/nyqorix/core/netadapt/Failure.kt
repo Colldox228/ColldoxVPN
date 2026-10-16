@@ -22,6 +22,8 @@ enum class FailureKind {
     @SerialName("pin_mismatch") PIN_MISMATCH,
     @SerialName("auth_failed") AUTH_FAILED,
     @SerialName("revoked") REVOKED,
+    /** Device suspended: subscription not active (`SUBSCRIPTION_INACTIVE`). Renewing restores access with the same profile. */
+    @SerialName("subscription_inactive") SUBSCRIPTION_INACTIVE,
     @SerialName("incompatible") INCOMPATIBLE,
     @SerialName("protocol_error") PROTOCOL_ERROR,
     @SerialName("replaced") REPLACED,
@@ -34,7 +36,7 @@ enum class FailureKind {
             TIMEOUT, NETWORK_UNREACHABLE, DNS_FAILURE, REFUSED, INTERRUPTED, PATH_MTU, RESET, IDLE_TIMEOUT -> Scope.PATH
             RATE_LIMITED, SERVER_FULL, SERVER_SHUTDOWN, SESSION_EXPIRED, INTERNAL_ERROR, PROTOCOL_ERROR, PROVISIONING -> Scope.SERVER_TRANSIENT
             PIN_MISMATCH, INCOMPATIBLE, POLICY_DENIED -> Scope.SERVER_PERMANENT
-            AUTH_FAILED, REVOKED, REPLACED -> Scope.ACCOUNT
+            AUTH_FAILED, REVOKED, SUBSCRIPTION_INACTIVE, REPLACED -> Scope.ACCOUNT
             LOCAL_ERROR -> Scope.LOCAL
         }
 
@@ -60,6 +62,7 @@ enum class FailureKind {
             "pin_mismatch" -> PIN_MISMATCH
             "AUTH_FAILED", "ADDRESS_UNAVAILABLE" -> AUTH_FAILED
             "DEVICE_REVOKED" -> REVOKED
+            "subscription_inactive", "SUBSCRIPTION_INACTIVE" -> SUBSCRIPTION_INACTIVE
             "incompatible", "UNSUPPORTED_REVISION", "UNSUPPORTED_CRITICAL_FIELD" -> INCOMPATIBLE
             "SESSION_REPLACED" -> REPLACED
             "provisioning" -> PROVISIONING

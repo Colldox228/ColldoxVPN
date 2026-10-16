@@ -5,7 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use nqx_proto::ErrorCode;
+use nqx_proto::{ErrorCode, RetryClass};
 use nqx_transport::packet_io::mem::{self, MemTunHandle};
 use nqx_transport::*;
 use tokio::time::timeout;
@@ -224,6 +224,79 @@ async fn stream_kick_and_takeover_across_bindings() {
         ),
         "{end:?}"
     );
+}
+
+#[tokio::test]
+async fn suspended_device_is_refused_on_both_bindings_and_resumes() {
+    let l = lab(8).await;
+    let id = Identity::generate().unwrap();
+    allow(&l, &id, "phone", 31);
+    // A live session is closed with SUBSCRIPTION_INACTIVE when the device is
+    // suspended (the node kicks it after applying the new state).
+    let sess = connect_any(Binding::Tls, &settings(&l), &id, None)
+        .await
+        .unwrap();
+    let (t, _h) = mem::pair(8);
+    let s2 = sess.clone();
+    let run = tokio::spawn(async move { s2.run(Arc::new(t)).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    l.registry
+        .0
+        .write()
+        .unwrap()
+        .insert(id.pin(), AuthDecision::Suspended);
+    assert!(l
+        .server
+        .kick_device("phone", ErrorCode::SubscriptionInactive, SUSPENDED_REASON));
+    let end = timeout(Duration::from_secs(3), run).await.unwrap().unwrap();
+    assert!(
+        matches!(
+            &end,
+            SessionEnd::Closed {
+                code: ErrorCode::SubscriptionInactive,
+                reason,
+            } if reason == SUSPENDED_REASON
+        ),
+        "{end:?}"
+    );
+    assert_eq!(end.retry_class(), RetryClass::Permanent);
+
+    // New handshakes are refused with the same code on both bindings.
+    for (binding, addr) in [(Binding::Tls, l.tcp), (Binding::Quic, l.udp)] {
+        let mut cs = settings(&l);
+        cs.server = addr;
+        let e = connect_any(binding, &cs, &id, None).await.err().unwrap();
+        assert!(
+            matches!(
+                e,
+                ConnectError::Rejected {
+                    code: ErrorCode::SubscriptionInactive,
+                    ..
+                }
+            ),
+            "{binding:?}: {e:?}"
+        );
+        assert_eq!(e.kind(), "SUBSCRIPTION_INACTIVE");
+        assert_eq!(e.retry_class(), RetryClass::Permanent);
+    }
+    assert_eq!(
+        l.server
+            .metrics()
+            .auth_suspended
+            .load(std::sync::atomic::Ordering::Relaxed),
+        2
+    );
+    assert_eq!(l.server.session_count(), 0);
+
+    // Resume: the same key (no reissue) is accepted again on both bindings.
+    allow(&l, &id, "phone", 31);
+    let tls = connect_any(Binding::Tls, &settings(&l), &id, None)
+        .await
+        .unwrap();
+    drop(tls);
+    let mut qs = settings(&l);
+    qs.server = l.udp;
+    connect_any(Binding::Quic, &qs, &id, None).await.unwrap();
 }
 
 #[tokio::test]

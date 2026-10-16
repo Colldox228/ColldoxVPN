@@ -101,7 +101,8 @@ fun HomeScreen(
         if (state is TunnelState.Failed) {
             NoticeCard(state.title, state.hint, if (state.permanent) Tone.ERROR else Tone.WARNING) {
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!state.permanent || state.kind == FailureKind.LOCAL_ERROR) {
+                    // After renewing the subscription the same profile works again: one tap reconnects.
+                    if (!state.permanent || state.kind == FailureKind.LOCAL_ERROR || state.kind == FailureKind.SUBSCRIPTION_INACTIVE) {
                         Button(onClick = onConnect) { Text("Повторить") }
                     }
                     OutlinedButton(onClick = onDiagnostics) { Text("Диагностика") }

@@ -14,7 +14,37 @@ use nyqorix_common::{Secret32, TransportKind};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
-use crate::store::{now, sha256_hex, DeviceRow, NewDevice, ServerRow, Store};
+use crate::store::{now, sha256_hex, DeviceRow, NewDevice, ServerRow, Store, SuspendOutcome};
+
+/// Who called the admin API; recorded in the audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Actor {
+    /// Admin token (`nyqctl`, the administrator).
+    Admin,
+    /// Portal token (`portal_token_file`): the Nyqorix portal (bot/website).
+    Portal,
+}
+
+impl Actor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Actor::Admin => "admin",
+            Actor::Portal => "portal",
+        }
+    }
+}
+
+/// Failures with a definite meaning for API clients (mapped to HTTP status
+/// codes by the admin API).
+#[derive(Debug, thiserror::Error)]
+pub enum ServiceError {
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Invalid(String),
+}
 
 /// Settings that the administrator can change at runtime (stored in the DB,
 /// defaults from the config file).
@@ -53,6 +83,23 @@ pub fn valid_name(s: &str) -> bool {
     !t.is_empty() && t.len() <= 64 && !t.chars().any(char::is_control)
 }
 
+/// Owner label: 1..=64 characters `[A-Za-z0-9:_-]`, e.g. `tg:123456789`.
+pub fn valid_owner(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '_' | '-'))
+}
+
+/// Longest suspension reason, in characters.
+pub const MAX_SUSPEND_REASON: usize = 200;
+
+/// Suspension reason: 1..=200 characters without control characters.
+pub fn valid_suspend_reason(s: &str) -> bool {
+    let t = s.trim();
+    !t.is_empty() && t.chars().count() <= MAX_SUSPEND_REASON && !t.chars().any(char::is_control)
+}
+
 pub fn valid_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
@@ -78,14 +125,14 @@ impl Service {
         })
     }
 
-    pub fn set_settings(&self, s: &Settings) -> Result<()> {
+    pub fn set_settings(&self, actor: Actor, s: &Settings) -> Result<()> {
         if s.dns.is_empty() || s.dns.len() > 4 {
             bail!("dns must list 1..4 resolvers");
         }
         self.store
             .set_setting("profile", &serde_json::to_string(s)?)?;
         self.store.audit(
-            "admin",
+            actor.as_str(),
             "settings.update",
             None,
             Some(&serde_json::to_string(s)?),
@@ -205,9 +252,35 @@ impl Service {
         })
     }
 
-    pub fn add_device(&self, name: &str) -> Result<IssuedProfile> {
+    /// Devices, optionally only those with the given owner label.
+    pub fn devices(&self, owner: Option<&str>) -> Result<Vec<DeviceRow>> {
+        match owner {
+            None => self.store.devices(false),
+            Some(o) if valid_owner(o) => self.store.devices_by_owner(o),
+            Some(_) => Err(ServiceError::Invalid(
+                "owner must be 1..64 characters [A-Za-z0-9:_-]".into(),
+            )
+            .into()),
+        }
+    }
+
+    pub fn add_device(
+        &self,
+        actor: Actor,
+        name: &str,
+        owner: Option<&str>,
+    ) -> Result<IssuedProfile> {
         if !valid_name(name) {
-            bail!("device name must be 1..64 printable characters");
+            return Err(ServiceError::Invalid(
+                "device name must be 1..64 printable characters".into(),
+            )
+            .into());
+        }
+        if owner.is_some_and(|o| !valid_owner(o)) {
+            return Err(ServiceError::Invalid(
+                "owner must be 1..64 characters [A-Za-z0-9:_-]".into(),
+            )
+            .into());
         }
         let servers = self.usable_servers()?;
         if servers.is_empty() {
@@ -223,6 +296,7 @@ impl Service {
                 wg_psk: keys.psk.clone(),
                 nqx_pin: keys.nqx_pin.clone(),
                 wg_probe_public_key: Some(wg_public_key(&keys.wg_probe)),
+                owner: owner.map(str::to_string),
             },
             self.index_limit(&servers),
             self.cfg.max_devices,
@@ -238,8 +312,12 @@ impl Service {
                 return Err(e);
             }
         };
+        let detail = match owner {
+            Some(o) => format!("{} (owner {o})", name.trim()),
+            None => name.trim().to_string(),
+        };
         self.store
-            .audit("admin", "device.add", Some(&id), Some(name))?;
+            .audit(actor.as_str(), "device.add", Some(&id), Some(&detail))?;
         let link = profile.to_link();
         Ok(IssuedProfile {
             device,
@@ -250,9 +328,9 @@ impl Service {
 
     /// New keys for an existing device (lost phone, leaked profile, or to pick
     /// up newly added servers). The old profile stops working.
-    pub fn reissue_device(&self, id: &str) -> Result<IssuedProfile> {
+    pub fn reissue_device(&self, actor: Actor, id: &str) -> Result<IssuedProfile> {
         if self.store.device(id)?.is_none() {
-            bail!("device '{id}' not found");
+            return Err(ServiceError::NotFound(format!("device '{id}' not found")).into());
         }
         let servers = self.usable_servers()?;
         let keys = Self::fresh_keys()?;
@@ -265,7 +343,7 @@ impl Service {
         )?;
         let profile = self.build_profile(&device, &keys, &servers)?;
         self.store
-            .audit("admin", "device.reissue", Some(id), None)?;
+            .audit(actor.as_str(), "device.reissue", Some(id), None)?;
         let link = profile.to_link();
         Ok(IssuedProfile {
             device,
@@ -274,18 +352,79 @@ impl Service {
         })
     }
 
-    pub fn revoke_device(&self, id: &str, reason: Option<&str>) -> Result<bool> {
+    pub fn revoke_device(&self, actor: Actor, id: &str, reason: Option<&str>) -> Result<bool> {
         if self.store.device(id)?.is_none() {
-            bail!("device '{id}' not found");
+            return Err(ServiceError::NotFound(format!("device '{id}' not found")).into());
         }
         let changed = self.store.revoke_device(id, reason)?;
         self.store
-            .audit("admin", "device.revoke", Some(id), reason)?;
+            .audit(actor.as_str(), "device.revoke", Some(id), reason)?;
+        Ok(changed)
+    }
+
+    /// Pauses access (subscription not active). Idempotent; returns whether
+    /// the state changed. Revoked devices → [`ServiceError::Conflict`].
+    pub fn suspend_device(&self, actor: Actor, id: &str, reason: Option<&str>) -> Result<bool> {
+        let reason = reason.map(str::trim).filter(|r| !r.is_empty());
+        if reason.is_some_and(|r| !valid_suspend_reason(r)) {
+            return Err(ServiceError::Invalid(format!(
+                "reason must be at most {MAX_SUSPEND_REASON} characters without control characters"
+            ))
+            .into());
+        }
+        self.set_suspended(actor, id, true, reason)
+    }
+
+    /// Restores access with the same keys. Idempotent; returns whether the
+    /// state changed. Revoked devices → [`ServiceError::Conflict`].
+    pub fn resume_device(&self, actor: Actor, id: &str) -> Result<bool> {
+        self.set_suspended(actor, id, false, None)
+    }
+
+    fn set_suspended(
+        &self,
+        actor: Actor,
+        id: &str,
+        suspended: bool,
+        reason: Option<&str>,
+    ) -> Result<bool> {
+        let (action, verb) = if suspended {
+            ("device.suspend", "suspended")
+        } else {
+            ("device.resume", "resumed")
+        };
+        let changed = match self.store.set_suspended(id, suspended, reason)? {
+            SuspendOutcome::Changed => true,
+            SuspendOutcome::Unchanged => false,
+            SuspendOutcome::NotFound => {
+                return Err(ServiceError::NotFound(format!("device '{id}' not found")).into())
+            }
+            SuspendOutcome::Revoked => {
+                return Err(ServiceError::Conflict(format!(
+                    "device '{id}' is revoked and cannot be {verb}"
+                ))
+                .into())
+            }
+        };
+        // Repeated calls are audited too (who asked, and when), but marked.
+        let detail = match (reason, changed) {
+            (Some(r), true) => r.to_string(),
+            (Some(r), false) => format!("{r} (already {verb})"),
+            (None, true) => String::new(),
+            (None, false) => format!("already {verb}"),
+        };
+        self.store.audit(
+            actor.as_str(),
+            action,
+            Some(id),
+            (!detail.is_empty()).then_some(detail.as_str()),
+        )?;
         Ok(changed)
     }
 
     pub fn add_server(
         &self,
+        actor: Actor,
         id: &str,
         name: &str,
         host: &str,
@@ -309,15 +448,15 @@ impl Service {
         self.store
             .add_server(id, name, host, country, &sha256_hex(&token))?;
         self.store
-            .audit("admin", "server.add", Some(id), Some(host))?;
+            .audit(actor.as_str(), "server.add", Some(id), Some(host))?;
         Ok(token)
     }
 
-    pub fn rotate_server_token(&self, id: &str) -> Result<String> {
+    pub fn rotate_server_token(&self, actor: Actor, id: &str) -> Result<String> {
         let token = new_token();
         self.store.set_server_token(id, &sha256_hex(&token))?;
         self.store
-            .audit("admin", "server.rotate_token", Some(id), None)?;
+            .audit(actor.as_str(), "server.rotate_token", Some(id), None)?;
         Ok(token)
     }
 
@@ -329,6 +468,11 @@ impl Service {
                 .devices(true)?
                 .into_iter()
                 .filter_map(|d| {
+                    let revoked = d.revoked_at.is_some();
+                    // `suspended` only for devices that are not revoked;
+                    // `revoked` is also set for suspended devices so that
+                    // nodes older than the `suspended` field fail closed.
+                    let suspended = d.suspended && !revoked;
                     Some(NodeDevice {
                         id: d.id,
                         name: d.name,
@@ -337,7 +481,8 @@ impl Service {
                         wg_preshared_key: d.wg_psk?,
                         nqx_pin: d.nqx_pin,
                         wg_probe_public_key: d.wg_probe_public_key,
-                        revoked: d.revoked_at.is_some(),
+                        revoked: revoked || suspended,
+                        suspended,
                     })
                 })
                 .collect()

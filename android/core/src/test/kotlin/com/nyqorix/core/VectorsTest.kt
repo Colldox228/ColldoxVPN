@@ -5,6 +5,7 @@ import com.nyqorix.core.netadapt.FailureKind
 import com.nyqorix.core.netadapt.ProbeOutcome
 import com.nyqorix.core.netadapt.ProbeReport
 import com.nyqorix.core.netadapt.ProbeResult
+import com.nyqorix.core.netadapt.Scope
 import com.nyqorix.core.netadapt.Verdict
 import com.nyqorix.core.netadapt.diagnose
 import com.nyqorix.core.profile.Profile
@@ -13,6 +14,7 @@ import com.nyqorix.core.profile.TransportKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -90,6 +92,22 @@ class VectorsTest {
             val rec = o["recommendation"]
             assertEquals(if (rec == null || rec is JsonNull) null else key(rec.jsonObject), d.recommendation, "case '$name'")
         }
+    }
+
+    @Test
+    fun failureIdentifierVectorsMatchRust() {
+        val cases = Json.parseToJsonElement(File(dir, "netadapt/failures.json").readText()).jsonObject["cases"]!!.jsonArray
+        assertTrue(cases.size >= 30)
+        for (c in cases) {
+            val o = c.jsonObject
+            val id = o["identifier"]!!.jsonPrimitive.content
+            val k = FailureKind.fromIdentifier(id)
+            val expected = Json.decodeFromString(FailureKind.serializer(), "\"" + o["kind"]!!.jsonPrimitive.content + "\"")
+            assertEquals(expected, k, "identifier '$id'")
+            assertEquals(Scope.valueOf(o["scope"]!!.jsonPrimitive.content.uppercase()), k.scope, "identifier '$id'")
+            assertEquals(o["permanent"]!!.jsonPrimitive.boolean, k.isPermanent, "identifier '$id'")
+        }
+        assertTrue(cases.any { it.jsonObject["identifier"]!!.jsonPrimitive.content == "SUBSCRIPTION_INACTIVE" })
     }
 
     private fun key(o: JsonObject) = CandidateKey(o["server_id"]!!.jsonPrimitive.content, o["transport"]!!.jsonPrimitive.content)

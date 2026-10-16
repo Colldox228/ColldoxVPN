@@ -228,6 +228,118 @@ s10_revoke() {
   check $sc "reconnect attempt is refused" bash -c "! ip netns exec $NS_C timeout 15 $BIN/nyqorix-client connect --profile $LAB/victim.profile.json --transport nqx-quic --tun avc9 --no-reconnect"
 }
 
+# --- S22: suspend and resume (subscription expired, then renewed) ------------------------
+device_field() { ctl --json device list | jq -r --arg id "$1" --arg f "$2" '.[] | select(.id == $id) | .[$f]'; }
+# (grep without -q: with pipefail an early exit could fail the pipeline.)
+wg_peer_present() { inns $NS_S wg show wgs0 peers | grep -xF "$1" >/dev/null; }
+wg_peer_absent() { ! wg_peer_present "$1"; }
+# The filtered list has this device and only devices of that owner.
+owner_lists() { ctl --json device list --owner "$2" | jq -e --arg id "$1" --arg o "$2" 'any(.[]; .id == $id) and all(.[]; .owner == $o)' >/dev/null; }
+list_shows_suspended() { ctl device list --owner "$1" | grep -F "ПРИОСТАНОВЛЕНО (lab: subscription expired)" >/dev/null; }
+resume_conflicts() {
+  # A revoked device cannot be resumed: nyqctl must fail with 409.
+  local out
+  if out=$(ctl_portal device resume "$1" 2>&1); then return 1; fi
+  grep -F "409" <<<"$out" >/dev/null
+}
+suspended_in_list() {
+  ctl --json device list --owner "$2" |
+    jq -e --arg id "$1" '.[] | select(.id == $id and .suspended == true and .suspend_reason == "lab: subscription expired")' >/dev/null
+}
+audit_by_portal() {
+  # audit_by_portal <device id> <action>
+  ctl audit --limit 200 | jq -e --arg id "$1" --arg a "$2" 'any(.[]; .target == $id and .actor == "portal" and .action == $a)' >/dev/null
+}
+suspended_refusals() { inns $NS_S curl -s 127.0.0.1:9810/metrics | awk '$1 == "nyqorix_nqx_auth_suspended_total" { print $2 }'; }
+
+s22_suspend_resume() {
+  local sc=s22-suspend-resume owner=tg:2222 code
+  # Created through the portal token, with an owner (as the portal does).
+  ctl_portal --json device add "2222:Телефон" --owner $owner --no-qr | jq '.profile' >"$LAB/subscriber.profile.json"
+  chmod 600 "$LAB/subscriber.profile.json"
+  cp "$LAB/subscriber.profile.json" "$LAB/subscriber.profile.orig.json"
+  local id; id=$(device_id subscriber)
+  local pub; pub=$(device_field "$id" wg_public_key)
+  check $sc "device listed under its owner (GET ?owner=)" owner_lists "$id" $owner
+  check $sc "node configured the WireGuard peer" wait_for 15 wg_peer_present "$pub"
+
+  # WireGuard: works → suspended → no traffic → resumed → works with the same keys.
+  wg_client_up subscriber
+  check $sc "wireguard works before suspension" wait_for 15 inns $NS_C ping -c1 -W1 $NET_IP
+  local t0; t0=$(date +%s.%N)
+  ctl_portal device suspend "$id" --reason "lab: subscription expired" >/dev/null
+  if wait_for 15 bash -c "! ip netns exec $NS_C ping -c1 -W1 $NET_IP"; then
+    result $sc "suspend (portal token): wireguard traffic stops" PASS "{\"seconds\": $(since "$t0")}"
+  else
+    result $sc "suspend (portal token): wireguard traffic stops" FAIL
+  fi
+  check $sc "node removed the WireGuard peer" wait_for 10 wg_peer_absent "$pub"
+  check $sc "device list shows the suspension and its reason" suspended_in_list "$id" $owner
+  check $sc "nyqctl device list prints ПРИОСТАНОВЛЕНО with the reason" list_shows_suspended $owner
+  check $sc "repeated suspend is accepted (idempotent)" ctl_portal device suspend "$id" --reason "lab: subscription expired"
+  t0=$(date +%s.%N)
+  ctl_portal device resume "$id" >/dev/null
+  check $sc "node restored the WireGuard peer (same key)" wait_for 15 wg_peer_present "$pub"
+  if wait_for 45 inns $NS_C ping -c1 -W1 $NET_IP; then
+    result $sc "resume: wireguard works again without new keys" PASS "{\"seconds\": $(since "$t0")}"
+  else
+    result $sc "resume: wireguard works again without new keys" FAIL
+  fi
+  check $sc "repeated resume is accepted (idempotent)" ctl_portal device resume "$id"
+  wg_client_down
+
+  # NQX: live session closed with SUBSCRIPTION_INACTIVE, client stops and explains.
+  nqx_client_up subscriber nqx-quic || { result $sc "nqx up before suspension" FAIL; return; }
+  local refusals0; refusals0=$(suspended_refusals)
+  t0=$(date +%s.%N)
+  ctl_portal device suspend "$id" --reason "lab: subscription expired" >/dev/null
+  local pid; pid=$(pid_of nqxc)
+  if wait_for 15 bash -c "! kill -0 $pid"; then
+    wait "$pid" 2>/dev/null; code=$?
+    result $sc "nqx session closed and client stopped (exit code $code, expected 2)" "$( [ $code = 2 ] && echo PASS || echo FAIL)" \
+      "{\"seconds\": $(since "$t0")}"
+  else
+    result $sc "nqx session closed after suspend" FAIL
+  fi
+  check $sc "client log names SUBSCRIPTION_INACTIVE" grep -q "SUBSCRIPTION_INACTIVE" "$LAB/nqxc.log"
+  check $sc "client tells the user «Подписка не активна» and how to renew" grep -q "Подписка не активна. Продлите подписку" "$LAB/nqxc.log"
+  rm -f "$LAB/nqxc.pid"; inns $NS_C ip link del avc0 2>/dev/null || true
+  local t
+  for t in nqx-quic nqx-tls; do
+    inns $NS_C timeout 15 "$BIN/nyqorix-client" connect --profile "$LAB/subscriber.profile.json" --transport $t --tun avc9 --no-reconnect >"$LAB/s22-$t.log" 2>&1
+    code=$?
+    result $sc "$t: new connection refused with SUBSCRIPTION_INACTIVE (exit $code, expected 2)" \
+      "$( [ $code = 2 ] && grep -q "SUBSCRIPTION_INACTIVE" "$LAB/s22-$t.log" && echo PASS || echo FAIL)"
+    inns $NS_C ip link del avc9 2>/dev/null || true
+  done
+  local refusals1; refusals1=$(suspended_refusals)
+  result $sc "node metric counts refused handshakes ($refusals0 → $refusals1)" "$( [ "${refusals1:-0}" -ge $((${refusals0:-0} + 2)) ] && echo PASS || echo FAIL)"
+
+  # Resume: the very same profile connects again once the node has applied
+  # the new state (≤ poll_interval_s; until then it still answers
+  # SUBSCRIPTION_INACTIVE, which a user would see as one failed attempt).
+  ctl_portal device resume "$id" >/dev/null
+  check $sc "node applied the resume" wait_for 15 wg_peer_present "$pub"
+  check $sc "profile unchanged (no reissue)" cmp -s "$LAB/subscriber.profile.json" "$LAB/subscriber.profile.orig.json"
+  if nqx_client_up subscriber nqx-quic; then
+    result $sc "resume: nqx-quic works again with the same profile" PASS
+  else
+    result $sc "resume: nqx-quic works again with the same profile" FAIL
+  fi
+  nqx_client_down
+  if nqx_client_up subscriber nqx-tls; then
+    result $sc "resume: nqx-tls works again with the same profile" PASS
+  else
+    result $sc "resume: nqx-tls works again with the same profile" FAIL
+  fi
+  nqx_client_down
+  check $sc "audit: suspend attributed to the portal" audit_by_portal "$id" device.suspend
+  check $sc "audit: resume attributed to the portal" audit_by_portal "$id" device.resume
+  ctl device revoke "$id" --reason "lab cleanup" >/dev/null
+  check $sc "revoked device cannot be resumed (409)" resume_conflicts "$id"
+  ctl device purge "$id" >/dev/null
+}
+
 # --- S11: wrong keys and invalid messages -----------------------------------------------
 s11_invalid() {
   local sc=s11-invalid-keys-messages
@@ -427,7 +539,7 @@ s19_restricted_networks() {
 
 ALL=(s01_s02_s03_first_connection s04_dns_ip s05_routes_after_disconnect s06_network_switch s07_temporary_outage
      s08_service_restart s09_server_reboot s10_revoke s11_invalid s12_replay s14_load s18_control_plane_down
-     s19_restricted_networks s20_least_privilege s15_soak)
+     s19_restricted_networks s20_least_privilege s22_suspend_resume s15_soak)
 
 main() {
   need_root; check_tools

@@ -200,6 +200,25 @@ fn failures_are_explained() {
     let st = wait_state(&t, "failed");
     assert_eq!(st.kind.as_deref(), Some("AUTH_FAILED"), "{st:?}");
 
+    // Suspended device (subscription not active): the app gets the NQX code
+    // name, which `FailureKind.fromIdentifier` maps to SUBSCRIPTION_INACTIVE.
+    let suspended = [41u8; 32];
+    let sid = Identity::from_seed(&suspended, "nyqorix-device").unwrap();
+    l.registry
+        .0
+        .write()
+        .unwrap()
+        .insert(sid.pin(), AuthDecision::Suspended);
+    let sseed = base64::engine::general_purpose::STANDARD.encode(suspended);
+    for addr_binding in [(l.udp, "quic"), (l.tcp, "tls")] {
+        let t = Tunnel::start(
+            &config(addr_binding.0, addr_binding.1, &l.pin, &sseed),
+            protect.clone(),
+        );
+        let st = wait_state(&t, "failed");
+        assert_eq!(st.kind.as_deref(), Some("SUBSCRIPTION_INACTIVE"), "{st:?}");
+    }
+
     // Bad configuration never reaches the network, and the seed is not echoed.
     let t = Tunnel::start(
         r#"{"host":"x","port":1,"binding":"carrier-pigeon","pins":[],"seed":"c2VjcmV0"}"#,

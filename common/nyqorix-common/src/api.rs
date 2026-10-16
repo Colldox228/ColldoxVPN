@@ -30,9 +30,27 @@ pub struct NodeDevice {
     /// Diagnostics-only WireGuard key (peer without allowed IPs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wg_probe_public_key: Option<Key32>,
-    /// Revoked devices stay listed so the node can refuse them with a precise
-    /// error and close their sessions.
+    /// No access. Revoked devices stay listed so the node can refuse them
+    /// with a precise error and close their sessions.
+    ///
+    /// The control plane also sets this for *suspended* devices, so that a
+    /// node that predates `suspended` fails closed (treats the device as
+    /// revoked) instead of letting it in.
     pub revoked: bool,
+    /// Access is paused (e.g. the subscription expired); the keys stay
+    /// valid. Nodes remove the WireGuard peer, refuse NQX handshakes and
+    /// close live sessions with `SUBSCRIPTION_INACTIVE`; resuming restores
+    /// access without new keys. Takes precedence over `revoked` when both
+    /// are set (see above).
+    #[serde(default)]
+    pub suspended: bool,
+}
+
+impl NodeDevice {
+    /// Whether the device may use the VPN on this node.
+    pub fn has_access(&self) -> bool {
+        !self.revoked && !self.suspended
+    }
 }
 
 /// Public facts about a node, reported by the node itself so that profiles
@@ -89,4 +107,32 @@ pub struct NodeReport {
     pub info: ServerInfo,
     pub sessions: Vec<SessionReport>,
     pub health: NodeHealth,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device_json(extra: &str) -> String {
+        format!(
+            r#"{{"id":"d1","name":"phone","addr_index":2,
+            "wg_public_key":"{k}","wg_preshared_key":"{k}",
+            "nqx_pin":"{pin}","revoked":false{extra}}}"#,
+            k = Key32([7; 32]).to_base64(),
+            pin = "ab".repeat(32),
+        )
+    }
+
+    #[test]
+    fn suspended_defaults_to_false_for_older_control_planes() {
+        let d: NodeDevice = serde_json::from_str(&device_json("")).unwrap();
+        assert!(!d.suspended);
+        assert!(d.has_access());
+        let d: NodeDevice = serde_json::from_str(&device_json(r#","suspended":true"#)).unwrap();
+        assert!(d.suspended);
+        assert!(!d.has_access());
+        // Round trip keeps the flag.
+        let back: NodeDevice = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        assert_eq!(back, d);
+    }
 }

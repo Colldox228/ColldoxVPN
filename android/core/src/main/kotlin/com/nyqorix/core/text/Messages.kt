@@ -8,6 +8,10 @@ import com.nyqorix.core.netadapt.Verdict
  * tested and identical to the Linux client (`nyqorix-client probe`).
  */
 object Messages {
+    /** What to do when the subscription is not active (docs/PORTAL_DESIGN.md §2.3). */
+    const val SUBSCRIPTION_HINT =
+        "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете — подключение восстановится автоматически."
+
     fun verdict(v: Verdict): String = when (v) {
         Verdict.OK -> "Все разрешённые способы подключения работают."
         Verdict.NO_NETWORK -> "Нет подключения к интернету на этом устройстве. Проверьте Wi-Fi или мобильные данные."
@@ -20,6 +24,7 @@ object Messages {
         Verdict.SERVER_BUSY -> "Сервер перегружен или перезапускается. Подключение будет повторено позже."
         Verdict.SERVER_IDENTITY_MISMATCH -> "Сервер предъявил другой ключ, чем указан в профиле. Подключение остановлено: возможен перехват или устаревший профиль."
         Verdict.ACCESS_REVOKED -> "Доступ этого устройства отозван администратором."
+        Verdict.SUBSCRIPTION_INACTIVE -> "Подписка не активна. $SUBSCRIPTION_HINT"
         Verdict.NOT_REGISTERED -> "Сервер не знает это устройство. Возможно, профиль ещё не применён на сервере или удалён."
         Verdict.INCOMPATIBLE -> "Версии приложения и сервера несовместимы. Обновите приложение или сервер."
     }
@@ -42,6 +47,7 @@ object Messages {
         FailureKind.PIN_MISMATCH -> "Подлинность сервера не подтверждена" to "Ключ сервера не совпадает с профилем. Не подключайтесь и получите новый профиль у администратора."
         FailureKind.AUTH_FAILED -> "Устройство не зарегистрировано" to "Попросите администратора выдать профиль заново."
         FailureKind.REVOKED -> "Доступ отозван" to "Администратор отозвал доступ этого устройства."
+        FailureKind.SUBSCRIPTION_INACTIVE -> "Подписка не активна" to SUBSCRIPTION_HINT
         FailureKind.INCOMPATIBLE -> "Несовместимые версии" to "Обновите приложение (или попросите администратора обновить сервер)."
         FailureKind.PROTOCOL_ERROR -> "Ошибка протокола" to "Повторим попытку. Если повторяется — сообщите администратору и приложите журнал."
         FailureKind.PROVISIONING -> "Профиль ещё применяется на сервере" to "Он только что выдан — подождите несколько секунд, подключение повторится автоматически."

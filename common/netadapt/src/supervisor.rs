@@ -553,6 +553,57 @@ mod tests {
     }
 
     #[test]
+    fn subscription_inactive_stops_immediately() {
+        let stop = Action::Stop {
+            reason: StopReason::Permanent {
+                kind: FailureKind::SubscriptionInactive,
+            },
+        };
+        let mut s = sup();
+        let Action::Connect { key } = s.handle(Event::Start, 0, 0.0) else {
+            panic!()
+        };
+        let a = s.handle(
+            Event::ConnectFailed {
+                key,
+                kind: FailureKind::SubscriptionInactive,
+                retry_after_ms: None,
+            },
+            1,
+            0.0,
+        );
+        assert_eq!(a, stop);
+        // A live session closed with the code stops too (no reconnect loop).
+        let mut s = sup();
+        let Action::Connect { key } = s.handle(Event::Start, 0, 0.0) else {
+            panic!()
+        };
+        s.handle(
+            Event::Connected {
+                key: key.clone(),
+                rtt_ms: Some(30.0),
+            },
+            1,
+            0.0,
+        );
+        let a = s.handle(
+            Event::SessionEnded {
+                key,
+                kind: Some(FailureKind::SubscriptionInactive),
+                connected_secs: 600.0,
+            },
+            2,
+            0.0,
+        );
+        assert_eq!(a, stop);
+        // After renewing, the user starts again and the supervisor connects.
+        assert!(matches!(
+            s.handle(Event::Start, 3, 0.0),
+            Action::Connect { .. }
+        ));
+    }
+
+    #[test]
     fn server_full_moves_to_other_server() {
         let mut s = sup();
         let Action::Connect { key } = s.handle(Event::Start, 0, 0.0) else {

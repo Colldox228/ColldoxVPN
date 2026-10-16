@@ -3,6 +3,8 @@
 //! Talks to the admin API on 127.0.0.1:7800 using the token in
 //! /etc/nyqorix/admin.token (run with sudo on the VPS, or through
 //! `ssh -L 7800:127.0.0.1:7800 vps` with `--token-file` from a laptop).
+//! The portal token (`portal_token_file`) works too; actions are then
+//! audited as `portal`.
 
 use std::path::PathBuf;
 
@@ -95,10 +97,18 @@ enum ServerCmd {
 
 #[derive(Subcommand)]
 enum DeviceCmd {
-    List,
+    /// All devices with owner, state and last activity.
+    List {
+        /// Only devices of this owner label (e.g. tg:123456789).
+        #[arg(long)]
+        owner: Option<String>,
+    },
     /// Create a device and print its profile (QR code + link). Shown once.
     Add {
         name: String,
+        /// Owner label, 1..64 characters [A-Za-z0-9:_-] (e.g. tg:123456789).
+        #[arg(long)]
+        owner: Option<String>,
         /// Also write the profile JSON to this file (mode 0600).
         #[arg(long)]
         out: Option<PathBuf>,
@@ -112,6 +122,16 @@ enum DeviceCmd {
         #[arg(long)]
         reason: Option<String>,
     },
+    /// Pause access (e.g. subscription expired): WireGuard peer removed,
+    /// NQX refused with SUBSCRIPTION_INACTIVE. Keys stay valid. Idempotent.
+    Suspend {
+        id: String,
+        /// Shown to administrators (up to 200 characters).
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// Restore access of a suspended device with the same keys. Idempotent.
+    Resume { id: String },
     /// Issue new keys (old profile stops working). Also picks up new servers.
     Reissue {
         id: String,
@@ -121,9 +141,7 @@ enum DeviceCmd {
         no_qr: bool,
     },
     /// Delete a revoked device permanently.
-    Purge {
-        id: String,
-    },
+    Purge { id: String },
 }
 
 #[derive(Subcommand)]
@@ -188,6 +206,32 @@ fn show_profile(v: &Value, out: Option<&PathBuf>, no_qr: bool) -> Result<()> {
     Ok(())
 }
 
+/// State column of `device list`.
+fn device_state(d: &Value) -> String {
+    if !d["revoked_at"].is_null() {
+        format!("ОТОЗВАНО ({})", d["revoke_reason"].as_str().unwrap_or("-"))
+    } else if d["suspended"].as_bool() == Some(true) {
+        format!(
+            "ПРИОСТАНОВЛЕНО ({})",
+            d["suspend_reason"].as_str().unwrap_or("-")
+        )
+    } else {
+        "активно".into()
+    }
+}
+
+/// Percent-encodes a query parameter value (owner labels are ASCII).
+fn query_escape(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 fn ago(ts: Option<i64>) -> String {
     match ts {
         None => "никогда".into(),
@@ -241,8 +285,8 @@ async fn main() -> Result<()> {
                     v["servers"], v["servers_online"]
                 );
                 println!(
-                    "Устройства: {} (активных: {})",
-                    v["devices"], v["devices_active"]
+                    "Устройства: {} (активных: {}, приостановлено: {})",
+                    v["devices"], v["devices_active"], v["devices_suspended"]
                 );
                 println!("Сессии:    {}", v["sessions"]);
             }
@@ -344,73 +388,98 @@ async fn main() -> Result<()> {
                 println!("Сервер {id} удалён.");
             }
         },
-        Cmd::Device(dc) => match dc {
-            DeviceCmd::List => {
-                let v = c.call(Method::GET, "/admin/v1/devices", None).await?;
-                if raw {
-                    print(&v);
-                } else {
-                    for d in v.as_array().cloned().unwrap_or_default() {
-                        let state = if d["revoked_at"].is_null() {
-                            "активно".to_string()
-                        } else {
-                            format!("ОТОЗВАНО ({})", d["revoke_reason"].as_str().unwrap_or("-"))
-                        };
-                        println!(
-                            "{}  {:<24} адрес #{:<5} {:<24} был в сети: {}",
-                            d["id"].as_str().unwrap_or(""),
-                            d["name"].as_str().unwrap_or(""),
-                            d["addr_index"],
-                            state,
-                            ago(d["last_seen"].as_i64())
-                        );
+        Cmd::Device(dc) => {
+            match dc {
+                DeviceCmd::List { owner } => {
+                    let path = match &owner {
+                        Some(o) => format!("/admin/v1/devices?owner={}", query_escape(o)),
+                        None => "/admin/v1/devices".into(),
+                    };
+                    let v = c.call(Method::GET, &path, None).await?;
+                    if raw {
+                        print(&v);
+                    } else {
+                        for d in v.as_array().cloned().unwrap_or_default() {
+                            println!(
+                                "{}  {:<24} адрес #{:<5} владелец: {:<16} {:<32} был в сети: {}",
+                                d["id"].as_str().unwrap_or(""),
+                                d["name"].as_str().unwrap_or(""),
+                                d["addr_index"],
+                                d["owner"].as_str().unwrap_or("-"),
+                                device_state(&d),
+                                ago(d["last_seen"].as_i64())
+                            );
+                        }
                     }
                 }
-            }
-            DeviceCmd::Add { name, out, no_qr } => {
-                let v = c
-                    .call(
+                DeviceCmd::Add {
+                    name,
+                    owner,
+                    out,
+                    no_qr,
+                } => {
+                    let mut body = json!({"name": name});
+                    if let Some(o) = owner {
+                        body["owner"] = json!(o);
+                    }
+                    let v = c
+                        .call(Method::POST, "/admin/v1/devices", Some(body))
+                        .await?;
+                    if raw {
+                        print(&v);
+                    } else {
+                        show_profile(&v, out.as_ref(), no_qr)?;
+                    }
+                }
+                DeviceCmd::Revoke { id, reason } => {
+                    c.call(
                         Method::POST,
-                        "/admin/v1/devices",
-                        Some(json!({"name": name})),
+                        &format!("/admin/v1/devices/{id}/revoke"),
+                        Some(json!({"reason": reason})),
                     )
                     .await?;
-                if raw {
-                    print(&v);
-                } else {
-                    show_profile(&v, out.as_ref(), no_qr)?;
+                    println!("Доступ устройства {id} отозван. Узлы применят изменение в течение нескольких секунд.");
                 }
-            }
-            DeviceCmd::Revoke { id, reason } => {
-                c.call(
-                    Method::POST,
-                    &format!("/admin/v1/devices/{id}/revoke"),
-                    Some(json!({"reason": reason})),
-                )
-                .await?;
-                println!("Доступ устройства {id} отозван. Узлы применят изменение в течение нескольких секунд.");
-            }
-            DeviceCmd::Reissue { id, out, no_qr } => {
-                let v = c
-                    .call(
+                DeviceCmd::Suspend { id, reason } => {
+                    c.call(
                         Method::POST,
-                        &format!("/admin/v1/devices/{id}/reissue"),
+                        &format!("/admin/v1/devices/{id}/suspend"),
+                        Some(json!({"reason": reason})),
+                    )
+                    .await?;
+                    println!("Устройство {id} приостановлено: узлы закроют его сессии (SUBSCRIPTION_INACTIVE) в течение нескольких секунд. Ключи сохранены — `nyqctl device resume {id}` вернёт доступ.");
+                }
+                DeviceCmd::Resume { id } => {
+                    c.call(
+                        Method::POST,
+                        &format!("/admin/v1/devices/{id}/resume"),
                         None,
                     )
                     .await?;
-                if raw {
-                    print(&v);
-                } else {
-                    println!("Выпущены новые ключи; старый профиль больше не работает.");
-                    show_profile(&v, out.as_ref(), no_qr)?;
+                    println!("Доступ устройства {id} возобновлён (тот же профиль, без перевыпуска ключей).");
+                }
+                DeviceCmd::Reissue { id, out, no_qr } => {
+                    let v = c
+                        .call(
+                            Method::POST,
+                            &format!("/admin/v1/devices/{id}/reissue"),
+                            None,
+                        )
+                        .await?;
+                    if raw {
+                        print(&v);
+                    } else {
+                        println!("Выпущены новые ключи; старый профиль больше не работает.");
+                        show_profile(&v, out.as_ref(), no_qr)?;
+                    }
+                }
+                DeviceCmd::Purge { id } => {
+                    c.call(Method::DELETE, &format!("/admin/v1/devices/{id}"), None)
+                        .await?;
+                    println!("Устройство {id} удалено.");
                 }
             }
-            DeviceCmd::Purge { id } => {
-                c.call(Method::DELETE, &format!("/admin/v1/devices/{id}"), None)
-                    .await?;
-                println!("Устройство {id} удалено.");
-            }
-        },
+        }
         Cmd::Sessions => {
             let v = c.call(Method::GET, "/admin/v1/sessions", None).await?;
             if raw {

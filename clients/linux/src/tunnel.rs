@@ -139,6 +139,8 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                     StopReason::Permanent { kind }
                     | StopReason::NoCandidates { last: Some(kind) } => {
                         eprintln!("Stopped: {kind:?} — retrying automatically cannot fix this.");
+                        let (title, hint) = crate::messages::failure(kind);
+                        eprintln!("{title}. {hint}");
                         2
                     }
                     StopReason::GaveUp { last } | StopReason::NoCandidates { last } => {
@@ -382,7 +384,12 @@ pub async fn run(opts: ConnectOpts) -> i32 {
                         SessionEnd::Other(_) => Some(FailureKind::Interrupted),
                     };
                     if end.retry_class() == RetryClass::Permanent {
-                        eprintln!("Session closed by server: {end:?}");
+                        match &end {
+                            SessionEnd::Closed { code, reason } => {
+                                eprintln!("Session closed by server: {code}: {reason}")
+                            }
+                            other => eprintln!("Session closed: {other:?}"),
+                        }
                     }
                     action = sup.handle(
                         Event::SessionEnded {

@@ -29,6 +29,11 @@ class NetAdaptTest {
         assertEquals(Scope.SERVER_PERMANENT, FailureKind.fromIdentifier("pin_mismatch").scope)
         assertEquals(Scope.SERVER_TRANSIENT, FailureKind.fromIdentifier("SERVER_FULL").scope)
         assertEquals(FailureKind.PATH_MTU, FailureKind.fromIdentifier("MTU_TOO_SMALL"))
+        for (id in listOf("SUBSCRIPTION_INACTIVE", "subscription_inactive")) {
+            assertEquals(FailureKind.SUBSCRIPTION_INACTIVE, FailureKind.fromIdentifier(id))
+        }
+        assertEquals(Scope.ACCOUNT, FailureKind.SUBSCRIPTION_INACTIVE.scope)
+        assertTrue(FailureKind.SUBSCRIPTION_INACTIVE.isPermanent)
         assertEquals(FailureKind.PROTOCOL_ERROR, FailureKind.fromIdentifier("something new"))
         assertEquals(FailureKind.PROVISIONING, com.nyqorix.core.netadapt.classifyAuthFailure(FailureKind.AUTH_FAILED, 1000, 1010))
         assertEquals(FailureKind.AUTH_FAILED, com.nyqorix.core.netadapt.classifyAuthFailure(FailureKind.AUTH_FAILED, 1000, 2000))
@@ -104,6 +109,26 @@ class NetAdaptTest {
         val s = sup()
         val c = s.handle(Event.Start, 0, 0.0) as Action.Connect
         assertEquals(Action.Stop(StopReason.Permanent(FailureKind.REVOKED)), s.handle(Event.ConnectFailed(c.key, FailureKind.REVOKED), 1, 0.0))
+    }
+
+    @Test
+    fun subscriptionInactiveStopsImmediately() {
+        val s = sup()
+        val c = s.handle(Event.Start, 0, 0.0) as Action.Connect
+        assertEquals(
+            Action.Stop(StopReason.Permanent(FailureKind.SUBSCRIPTION_INACTIVE)),
+            s.handle(Event.ConnectFailed(c.key, FailureKind.SUBSCRIPTION_INACTIVE), 1, 0.0),
+        )
+        // A live session closed with the code also stops (no reconnect loop).
+        val s2 = sup()
+        val k = (s2.handle(Event.Start, 0, 0.0) as Action.Connect).key
+        s2.handle(Event.Connected(k, 30.0), 1, 0.0)
+        assertEquals(
+            Action.Stop(StopReason.Permanent(FailureKind.SUBSCRIPTION_INACTIVE)),
+            s2.handle(Event.SessionEnded(k, FailureKind.SUBSCRIPTION_INACTIVE, 600.0), 2, 0.0),
+        )
+        // The user starts again after renewing: the supervisor connects.
+        assertTrue(s2.handle(Event.Start, 3, 0.0) is Action.Connect)
     }
 
     @Test

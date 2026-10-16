@@ -28,7 +28,6 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use clap::{Parser, Subcommand};
-use nqx_proto::ErrorCode;
 use nqx_transport::{Identity, NqxServer, QuicParams, ServerSettings};
 use nyqorix_common::api::{NodeHealth, NodeReport, ServerInfo, SessionReport};
 use nyqorix_common::tun::TunConfig;
@@ -102,8 +101,10 @@ fn server_info(cfg: &Config, keys: &keys::NodeKeys, nqx_pin: Option<String>) -> 
 }
 
 impl Node {
-    /// Applies the registry's current state to WireGuard and NQX.
-    fn apply_state(&self, lost_access: &[String]) {
+    /// Applies the registry's current state to WireGuard and NQX: peers of
+    /// devices without access (revoked or suspended) are removed, and their
+    /// live NQX sessions closed with `DEVICE_REVOKED` / `SUBSCRIPTION_INACTIVE`.
+    fn apply_state(&self, lost_access: &[registry::LostAccess]) {
         if let Some(wg) = &self.wg {
             let peers = self
                 .registry
@@ -120,15 +121,7 @@ impl Node {
             }
         }
         if let Some(nqx) = &self.nqx {
-            for id in lost_access {
-                if nqx.kick_device(
-                    id,
-                    ErrorCode::DeviceRevoked,
-                    "access for this device was revoked",
-                ) {
-                    info!(device = %id, "closed NQX session of revoked device");
-                }
-            }
+            registry::close_sessions(nqx, lost_access);
         }
     }
 
@@ -341,6 +334,12 @@ async fn metrics_handler(State(node): State<Arc<Node>>) -> impl IntoResponse {
             "Handshakes from revoked devices",
             "counter",
             l(&x.auth_revoked),
+        );
+        put(
+            "nyqorix_nqx_auth_suspended_total",
+            "Handshakes from suspended devices (subscription not active)",
+            "counter",
+            l(&x.auth_suspended),
         );
         put(
             "nyqorix_nqx_refused_rate_limit_total",

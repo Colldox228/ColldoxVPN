@@ -95,6 +95,10 @@ error_codes! {
     ProbeComplete = 0x0011, None, "PROBE_COMPLETE";
     /// Path MTU is below the minimum tunnel MTU.
     MtuTooSmall = 0x0012, Transient, "MTU_TOO_SMALL";
+    /// The device is suspended (e.g. its subscription expired). Access comes
+    /// back with the same keys once the subscription is renewed; retrying
+    /// before that cannot help.
+    SubscriptionInactive = 0x0013, Permanent, "SUBSCRIPTION_INACTIVE";
 }
 
 impl fmt::Display for ErrorCode {
@@ -109,7 +113,7 @@ mod tests {
 
     #[test]
     fn roundtrip_all_known() {
-        for v in 0u16..=0x0012 {
+        for v in 0u16..=0x0013 {
             let c = ErrorCode::from_u16(v);
             assert!(
                 !matches!(c, ErrorCode::Unknown(_)),
@@ -136,5 +140,19 @@ mod tests {
             RetryClass::Permanent
         );
         assert_eq!(ErrorCode::ServerFull.retry_class(), RetryClass::Transient);
+        assert_eq!(
+            ErrorCode::SubscriptionInactive.retry_class(),
+            RetryClass::Permanent
+        );
+    }
+
+    #[test]
+    fn subscription_inactive_is_stable() {
+        // Wire value and name are part of the protocol (NQX_SPEC.md §9) and
+        // of the client failure tables (netadapt, Kotlin): never renumber.
+        let c = ErrorCode::from_u16(0x0013);
+        assert_eq!(c, ErrorCode::SubscriptionInactive);
+        assert_eq!(c.name(), "SUBSCRIPTION_INACTIVE");
+        assert_eq!(c.to_string(), "SUBSCRIPTION_INACTIVE (0x0013)");
     }
 }
