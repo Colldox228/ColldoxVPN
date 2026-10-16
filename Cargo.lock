@@ -1628,6 +1628,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nyqorix-portal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "nyqorix-portal-bot",
+ "nyqorix-portal-core",
+ "nyqorix-portal-web",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nyqorix-portal-bot"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "nyqorix-portal-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nyqorix-portal-core"
 version = "0.1.0"
 dependencies = [
@@ -1660,6 +1685,19 @@ dependencies = [
  "uuid",
  "webpki-roots",
  "zeroize",
+]
+
+[[package]]
+name = "nyqorix-portal-web"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "nyqorix-portal-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

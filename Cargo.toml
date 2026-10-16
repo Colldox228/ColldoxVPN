@@ -11,6 +11,9 @@ members = [
     "tools/labnet",
     "clients/android-native",
     "portal/core",
+    "portal/bot",
+    "portal/web",
+    "portal/server",
 ]
 # Built separately with cargo-fuzz (nightly toolchain).
 exclude = ["protocol/fuzz"]

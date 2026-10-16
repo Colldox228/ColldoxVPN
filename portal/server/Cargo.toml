@@ -1,0 +1,20 @@
+[package]
+name = "nyqorix-portal"
+description = "Nyqorix VPN portal service: Telegram bot + website + scheduler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nyqorix-portal"
+path = "src/main.rs"
+
+[dependencies]
+nyqorix-portal-core.workspace = true
+nyqorix-portal-bot = { path = "../bot" }
+nyqorix-portal-web = { path = "../web" }
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
