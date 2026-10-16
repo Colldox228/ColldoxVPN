@@ -69,7 +69,7 @@ portal_token_file = "/etc/nyqorix/portal/control.token"
 | `GET /status` | — | версия, число устройств и серверов, ревизия |
 | `GET /servers` | — | серверы с последним отчётом (`info`, `health`, `in_sync`) |
 | `POST /servers` | `{"id","name","host","country"?}` | `201 {"server_id","node_token"}` — токен показывается один раз |
-| `PATCH /servers/{id}` | `{"name"?,"host"?,"country"?,"enabled"?}` | `204` |
+| `PATCH /servers/{id}` | `{"name"?,"host"?,"country"?,"enabled"?}`; меняются только переданные поля, `"country": null` очищает страну | `204` |
 | `DELETE /servers/{id}` | — | `204` |
 | `POST /servers/{id}/rotate-token` | — | новый `node_token` (старый перестаёт работать) |
 | `GET /devices?owner=…` | `owner` — необязательный фильтр по владельцу (`tg:1`, можно `tg%3A1`) | устройства (без секретов); каждое с `owner`, `suspended`, `suspend_reason` |

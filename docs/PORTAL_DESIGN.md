@@ -67,7 +67,11 @@ callback-данные ниже — **обязательные**: разные ч
      204; `POST /admin/v1/devices/{id}/resume` → 204 (обе операции
      идемпотентны, для отозванных — 409); ответы `GET` содержат `owner`,
      `suspended`, `suspend_reason`.
-   * `NodeDevice` получает `suspended: bool` (`#[serde(default)]`).
+   * `NodeDevice` получает `suspended: bool` (`#[serde(default)]`). Для
+     приостановленного устройства control plane ставит и `revoked = true`,
+     чтобы узлы старых версий отказывали (fail closed); новые узлы отдают
+     приоритет `suspended`. `GET /admin/v1/status`: `devices_active` — не
+     отозванные и не приостановленные, плюс поле `devices_suspended`.
      Узел: приостановленное устройство не получает доступа — пир
      WireGuard удаляется (как у отозванного), рукопожатие NQX отвергается
      кодом **`SUBSCRIPTION_INACTIVE`**, активные сессии закрываются этим
@@ -81,11 +85,14 @@ callback-данные ниже — **обязательные**: разные ч
    идентификатор `subscription_inactive` (и `SUBSCRIPTION_INACTIVE`),
    область `ACCOUNT`. Тексты (Kotlin `Messages`, Linux-клиент):
    «Подписка не активна» / «Продлите подписку в Telegram-боте
-   @Nyqorix_vpn или в личном кабинете — подключение восстановится
-   автоматически.» Общие тест-векторы netadapt дополняются.
+   @Nyqorix_vpn или в личном кабинете и подключитесь снова — профиль
+   менять не нужно.» (Класс `Permanent`: наши клиенты сами не
+   переподключаются, в приложении есть кнопка «Повторить»; официальные
+   приложения WireGuard восстанавливают связь сами, как только узел
+   вернёт пир.) Общие тест-векторы netadapt дополняются.
 4. **Экспорт WireGuard-конфигурации** переносится из Linux-клиента в
    `nyqorix-common` (`profile::wireguard_config(&Profile, server_id) ->
-   Result<String>`), Linux-клиент использует его. Портал тоже.
+   Result<String, ProfileError>`), Linux-клиент использует его. Портал тоже.
 5. Тесты на всё перечисленное (store, http API, узел: приостановка →
    отказ с кодом → возобновление → доступ) и лабораторная проверка.
 
@@ -138,6 +145,8 @@ mode = "polling"                              # polling | webhook (нужен pu
 webhook_secret_file = "/etc/nyqorix/portal/webhook.secret"
 api_base = "https://api.telegram.org"         # тесты подменяют
 owners = [123456789]                          # владельцы (полные права в админке)
+# username = "Nyqorix_vpn_bot"                # необязательно: имя бота, если getMe
+#                                             # недоступен при старте (обычно из getMe)
 
 [payments.stars]
 enabled = true
@@ -386,14 +395,15 @@ CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- offset бота
 Все методы — `async fn …(&self, …) -> Result<T, PortalError>` у
 `domain::Portal`. `PortalError` — enum с вариантами, у каждого метод
 `user_message() -> String` (русский текст для пользователя):
-`NotFound`, `Blocked`, `RegistrationClosed`, `InsufficientFunds { missing: Money }`,
+`NotFound`, `Forbidden` (не админ / не владелец, неверная подпись webhook),
+`Blocked`, `RegistrationClosed`, `InsufficientFunds { missing: Money }`,
 `NoActiveSubscription`, `DeviceLimit { limit }`, `TooManyDevices { have, limit }`,
 `DowngradeWhileActive`, `TrialUsed`, `TrialDisabled`, `InvalidInput(String)`,
 `PaymentProviderUnavailable`, `Control(String)` (ошибка control plane),
 `Internal(String)`.
 
 ```text
-users:     upsert_tg_user(TgUser, start_param: Option<&str>) -> (User, created: bool)
+users:     upsert_tg_user(&TgUser, start_param: Option<&str>) -> (User, created: bool)
            user_by_tg(tg_id) / user_by_id(id) -> User
            is_admin(&User) -> bool            (owners из конфига или is_admin)
            set_blocked(admin, user_id, bool, reason) ; set_admin(owner, user_id, bool)
@@ -417,8 +427,8 @@ payments:  create_topup(user_id, amount: Money, provider) -> Payment (pending; �
            содержит stars: i64; для cryptobot — pay_url)
            stars_precheck(payment_id, total_amount, currency, tg_id) -> Result<()>
            mark_paid(provider, payment_id, provider_ref, paid_amount_check) -> PaidOutcome
-           {newly_paid: bool, credited, referrer_bonus: Option<(user_id, Money)>,
-            welcome_bonus: Option<Money>}
+           {newly_paid: bool, payment, credited, balance,
+            referrer_bonus: Option<(user_id, Money)>, welcome_bonus: Option<Money>}
            admin_refund(admin, payment_id) ; list_payments(filter)
 referrals: referral_stats(user_id) -> ReferralStats{link_code, invited, paid, earned}
 settings:  settings() -> Settings ; admin_update_settings(admin, patch)
@@ -435,7 +445,10 @@ metrics:   sample(now) (из control plane) ; server_series(server_id, since) ;
            online_sessions, servers_online, servers_total}
 servers:   (прокси к control plane) list_servers, add_server -> node_token (один раз),
            set_server_enabled, rotate_server_token, remove_server, list_sessions
-scheduler: tick(now) — истечения, автопродления, напоминания (outbox), очистка
+scheduler: scheduler::tick(&Portal, now) -> TickReport (свободная функция) —
+           истечения, автопродления, напоминания (outbox), метрики, опрос
+           CryptoBot, истечение неоплаченных счетов (Stars 24 ч, CryptoBot 2 ч),
+           очистка
 ```
 
 `Notification` (outbox `kind` + JSON): `payment_paid{amount, balance}`,
@@ -507,7 +520,9 @@ mock-сервер).
   «Добавить профиль → Файл»), в тексте — ссылка моноширинным шрифтом
   (нажатие копирует);
 * `wireguard`: `sendPhoto` QR текста wg-quick конфигурации и
-  `sendDocument` `nyqorix-<имя>.conf`;
+  `sendDocument` `nyqorix-<имя>.conf` (имя транслитерируется в латиницу и
+  обрезается до 15 символов перед `.conf`: приложения WireGuard берут имя
+  файла как имя туннеля/интерфейса, например `nyqorix-Telefon.conf`);
 * оба сообщения ставятся в `scheduled_deletes` (удаление через TTL).
   Пользователь предупреждён.
 

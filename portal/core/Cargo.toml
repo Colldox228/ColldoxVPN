@@ -1,0 +1,54 @@
+[package]
+name = "nyqorix-portal-core"
+description = "Nyqorix VPN portal core: configuration, database, billing, payments, Telegram Bot API client, control plane client, scheduler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Test helpers for this crate and the crates built on it (bot, web, server):
+# MockTelegram (an in-process Bot API), FakeControlPlane, temp-database
+# portals. Never enabled in release builds.
+testing = ["dep:axum", "dep:tempfile"]
+
+[dependencies]
+nyqorix-common.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+# `functions`: Unicode-aware lower() for admin search (no extra crates).
+rusqlite = { workspace = true, features = ["functions"] }
+ring.workspace = true
+subtle.workspace = true
+base64.workspace = true
+hex.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+qrcode.workspace = true
+png.workspace = true
+bytes.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+hyper-rustls.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+axum = { workspace = true, optional = true, features = ["multipart"] }
+tempfile = { workspace = true, optional = true }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["multipart"] }
+tempfile.workspace = true
+# Integration tests against the real control plane in-process
+# (tests/control_plane_real.rs).
+nyqorix-control.workspace = true
+# Integration tests use the `testing` helpers; this turns the feature on for
+# test builds only (plain `cargo test`, as CI runs it), never for release.
+nyqorix-portal-core = { path = ".", features = ["testing"] }

@@ -28,6 +28,10 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "BSL-1.0",
+    # webpki-roots (the Mozilla CA root bundle compiled into the portal's
+    # HTTPS client): a permissive data license (attribution only, no
+    # copyleft, no restriction on distributing results).
+    "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
 

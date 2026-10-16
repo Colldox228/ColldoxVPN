@@ -10,7 +10,7 @@ import com.nyqorix.core.netadapt.Verdict
 object Messages {
     /** What to do when the subscription is not active (docs/PORTAL_DESIGN.md §2.3). */
     const val SUBSCRIPTION_HINT =
-        "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете — подключение восстановится автоматически."
+        "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете и подключитесь снова — профиль менять не нужно."
 
     fun verdict(v: Verdict): String = when (v) {
         Verdict.OK -> "Все разрешённые способы подключения работают."

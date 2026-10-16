@@ -252,8 +252,21 @@ async fn add_server(
 struct PatchServer {
     name: Option<String>,
     host: Option<String>,
+    /// Absent — unchanged; `null` — cleared; a string — set.
+    #[serde(default, deserialize_with = "present")]
     country: Option<Option<String>>,
     enabled: Option<bool>,
+}
+
+/// For `Option<Option<T>>` fields with `#[serde(default)]`: a present field
+/// (even `null`) is `Some(..)`. Plain serde folds `null` into `None`, which
+/// would make «clear this value» impossible.
+fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
 
 async fn patch_server(

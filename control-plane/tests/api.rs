@@ -732,3 +732,54 @@ async fn portal_token_only_when_configured_and_shares_lockout() {
         assert!(e.to_string().contains("429"), "{e}");
     }
 }
+
+#[tokio::test]
+async fn patch_server_keeps_sets_and_clears_country() {
+    let (admin, _) = start().await;
+    let c = AdminClient::new(&format!("http://{admin}"), TOKEN.into());
+    c.call(
+        Method::POST,
+        "/admin/v1/servers",
+        Some(json!({"id": "fra-1", "name": "Frankfurt", "host": "203.0.113.10", "country": "DE"})),
+    )
+    .await
+    .unwrap();
+    let country = || async {
+        c.call(Method::GET, "/admin/v1/servers", None)
+            .await
+            .unwrap()[0]["server"]["country"]
+            .clone()
+    };
+    // Absent: unchanged.
+    c.call(
+        Method::PATCH,
+        "/admin/v1/servers/fra-1",
+        Some(json!({"name": "Frankfurt 1"})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(country().await, json!("DE"));
+    // A string: set.
+    c.call(
+        Method::PATCH,
+        "/admin/v1/servers/fra-1",
+        Some(json!({"country": "NL"})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(country().await, json!("NL"));
+    // null: cleared.
+    c.call(
+        Method::PATCH,
+        "/admin/v1/servers/fra-1",
+        Some(json!({"country": null})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(country().await, serde_json::Value::Null);
+    let servers = c
+        .call(Method::GET, "/admin/v1/servers", None)
+        .await
+        .unwrap();
+    assert_eq!(servers[0]["server"]["name"], "Frankfurt 1");
+}

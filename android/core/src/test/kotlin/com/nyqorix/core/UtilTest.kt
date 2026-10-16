@@ -54,7 +54,7 @@ class UtilTest {
     fun subscriptionInactiveTextMatchesDesign() {
         // docs/PORTAL_DESIGN.md §2.3; the Linux client prints the same text.
         assertEquals(
-            "Подписка не активна" to "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете — подключение восстановится автоматически.",
+            "Подписка не активна" to "Продлите подписку в Telegram-боте @Nyqorix_vpn или в личном кабинете и подключитесь снова — профиль менять не нужно.",
             Messages.failure(FailureKind.SUBSCRIPTION_INACTIVE),
         )
         assertTrue(Messages.verdict(Verdict.SUBSCRIPTION_INACTIVE).startsWith("Подписка не активна."))

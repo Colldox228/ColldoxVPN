@@ -15,6 +15,11 @@ admin_listen = "127.0.0.1:7800"
 node_listen = "127.0.0.1:7801"
 
 admin_token_file = "/etc/nyqorix/admin.token"
+# Optional second token for the Nyqorix portal (Telegram bot and website).
+# When set, `nyqorix-control init` creates it (256-bit, mode 0600) and the
+# admin API accepts it next to admin.token; the audit log names its actions
+# "portal", and it can be rotated without touching the admin token.
+# portal_token_file = "/etc/nyqorix/portal/control.token"
 max_devices = 10000
 
 [profiles]

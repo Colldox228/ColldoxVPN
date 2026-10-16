@@ -10,6 +10,7 @@ members = [
     "control-plane",
     "tools/labnet",
     "clients/android-native",
+    "portal/core",
 ]
 # Built separately with cargo-fuzz (nightly toolchain).
 exclude = ["protocol/fuzz"]
@@ -27,6 +28,8 @@ nqx-proto = { path = "protocol/nqx-proto" }
 nqx-transport = { path = "protocol/nqx-transport", default-features = false }
 nyqorix-common = { path = "common/nyqorix-common" }
 nyqorix-netadapt = { path = "common/netadapt" }
+nyqorix-control = { path = "control-plane" }
+nyqorix-portal-core = { path = "portal/core" }
 
 anyhow = "1"
 thiserror = "2"
@@ -69,6 +72,13 @@ boringtun = { version = "0.7", default-features = false }
 jni = { version = "0.21", default-features = false }
 proptest = "1.7"
 time = { version = "0.3", features = ["formatting", "macros"] }
+# Portal (portal/*). HTTPS client: rustls with the ring provider and the
+# Mozilla root store compiled in (no OpenSSL, no aws-lc).
+async-trait = "0.1.89"
+hyper-rustls = { version = "0.27.7", default-features = false, features = ["http1", "tls12", "logging", "ring", "webpki-roots"] }
+webpki-roots = "1"
+png = "0.18"
+tempfile = "3"
 
 [profile.release]
 lto = "thin"
