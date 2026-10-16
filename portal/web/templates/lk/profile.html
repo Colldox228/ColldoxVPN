@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}Профиль «{{ name }}» · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <p class="eyebrow">{{ platform_label }}</p>
+      <h1>{% if reissued %}Новый профиль «{{ name }}»{% else %}Профиль «{{ name }}» готов{% endif %}</h1>
+      <p class="page-sub">{% if reissued %}Старый профиль этого устройства больше не работает. {% endif %}Импортируйте профиль сейчас.</p>
+    </div>
+    <a class="btn btn-outline" href="/cabinet/devices">{% call icons::icon("check") %}Готово</a>
+  </div>
+
+  <div class="callout callout-warn">{% call icons::icon("lock") %}<div><strong>Показывается один раз.</strong> Профиль содержит закрытые ключи и нигде не сохраняется: после ухода со страницы получить его снова можно только перевыпуском. Не пересылайте его другим людям.</div></div>
+
+  <div class="grid grid-profile">
+    <section class="card qr-card">
+      <div class="card-header">
+        <h2 class="card-title">{% call icons::icon("qr") %}QR-код</h2>
+        <button class="btn btn-ghost btn-sm" type="button" data-toggle="#qr" data-label-show="Показать" data-label-hide="Скрыть" aria-controls="qr" aria-expanded="true">{% call icons::icon("eye") %}<span>Скрыть</span></button>
+      </div>
+      {% if qr_svg.is_empty() %}
+      <p class="muted">QR-код для этого профиля слишком большой — используйте файл.</p>
+      {% else %}
+      <div class="qr" id="qr">{{ qr_svg|safe }}</div>
+      <p class="hint center">{% if wireguard %}WireGuard → «+» → «Сканировать QR-код»{% else %}Nyqorix VPN → «Добавить профиль» → «Сканировать QR»{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">{% if wireguard %}Файл конфигурации{% else %}Файл и ссылка{% endif %}</h2>
+      <div class="stack">
+        {% if wireguard %}
+          {% if !conf_href.is_empty() %}
+          <div>
+            <a class="btn btn-primary btn-lg btn-block" href="{{ conf_href }}" download="{{ conf_name }}">{% call icons::icon("download") %}Скачать конфигурацию</a>
+            <p class="hint center file-name">{{ conf_name }}</p>
+          </div>
+          {% endif %}
+          <div class="field">
+            <label for="wg-conf">Текст конфигурации</label>
+            <textarea id="wg-conf" class="code" rows="9" readonly spellcheck="false">{{ conf_text }}</textarea>
+            <button class="btn btn-outline btn-sm" type="button" data-copy="#wg-conf">{% call icons::icon("copy") %}<span>Скопировать</span></button>
+          </div>
+          <ol class="steps-mini">
+            <li>Установите официальное приложение <a href="/download#wireguard">WireGuard</a>.</li>
+            <li>Телефон: «+» → «Сканировать QR-код». Компьютер: «Импорт туннеля из файла» и выберите скачанный файл.</li>
+            <li>Включите туннель.</li>
+          </ol>
+        {% else %}
+          <div>
+            <a class="btn btn-primary btn-lg btn-block" href="{{ file_href }}" download="{{ file_name }}">{% call icons::icon("download") %}Скачать файл профиля</a>
+            <p class="hint center file-name">{{ file_name }}</p>
+          </div>
+          <a class="btn btn-outline btn-block" href="{{ link }}">{% call icons::icon("external") %}Открыть в приложении</a>
+          <div class="field">
+            <label for="nq-link">Ссылка для импорта</label>
+            <div class="copy-field">
+              <input id="nq-link" class="code" type="text" readonly value="{{ link }}" spellcheck="false">
+              <button class="btn btn-outline btn-sm" type="button" data-copy="#nq-link">{% call icons::icon("copy") %}<span>Скопировать</span></button>
+            </div>
+          </div>
+          <ol class="steps-mini">
+            <li>Установите <a href="/download">приложение Nyqorix VPN</a> для Android.</li>
+            <li>«Добавить профиль» → «Сканировать QR» или «Файл».</li>
+            <li>Нажмите «Подключиться».</li>
+          </ol>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</section>
+{% endblock %}

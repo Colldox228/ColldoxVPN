@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Nyqorix</title>
+  <defs>
+    <linearGradient id="nqg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#5B8CFF"/>
+    </linearGradient>
+    <linearGradient id="nqf" x1="32" y1="6" x2="32" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16263A"/>
+      <stop offset="1" stop-color="#0F1626"/>
+    </linearGradient>
+    <radialGradient id="nqc" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#9BF5C9"/>
+      <stop offset="0.55" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#5B8CFF"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(32 31) rotate(-28)">
+    <ellipse rx="28" ry="9.6" fill="none" stroke="url(#nqg)" stroke-width="2.6" opacity="0.55"/>
+  </g>
+  <path d="M32 5.5 51.5 12.6v15.9c0 12.9-8.1 23.2-19.5 28.3C20.6 51.7 12.5 41.4 12.5 28.5V12.6Z" fill="url(#nqf)" stroke="url(#nqg)" stroke-width="3.4" stroke-linejoin="round"/>
+  <circle cx="32" cy="30.5" r="7.2" fill="url(#nqc)"/>
+  <g transform="translate(32 31) rotate(-28)">
+    <path d="M-28 0A28 9.6 0 0 0 28 0" fill="none" stroke="url(#nqg)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="23.2" cy="5.4" r="3.6" fill="#3DDC97" stroke="#0B0F1A" stroke-width="1.6"/>
+  </g>
+</svg>

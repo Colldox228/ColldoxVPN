@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Устройства · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Устройства</h1>
+      <p class="page-sub">{% if has_sub %}Подключено {{ count }} из {{ limit }} по вашему тарифу.{% else %}Добавлено устройств: {{ count }}.{% endif %} Профиль показывается один раз — сохраните его сразу.</p>
+    </div>
+  </div>
+
+  {% if suspended %}
+  <div class="callout callout-warn">{% call icons::icon("alert") %}<div><strong>Доступ приостановлен</strong> — подписка закончилась. Продлите её, и устройства подключатся снова с теми же профилями.<div class="callout-actions"><a class="btn btn-primary btn-sm" href="/cabinet/plans">Продлить подписку</a></div></div></div>
+  {% else if !has_sub %}
+  <div class="callout callout-info">{% call icons::icon("info") %}<div><strong>Нет активной подписки.</strong> Чтобы добавить устройство, оформите подписку или пробный период.<div class="callout-actions"><a class="btn btn-primary btn-sm" href="/cabinet/plans">Выбрать тариф</a></div></div></div>
+  {% endif %}
+
+  <div class="grid grid-main">
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Ваши устройства</h2>
+        {% if has_sub %}<span class="counter">{{ count }}/{{ limit }}</span>{% endif %}
+      </div>
+      {% if devices.is_empty() %}
+        {% call ui::empty("devices", "Устройств пока нет", "Добавьте первое устройство справа — получите QR-код и файл профиля.") %}
+      {% else %}
+      <ul class="device-list device-list-full">
+        {% for d in devices %}
+        <li class="device-item">
+          <div class="device-row">
+            <span class="device-icon">{% if d.is_wireguard() %}{% call icons::icon("shield") %}{% else %}{% call icons::icon("android") %}{% endif %}</span>
+            <span class="device-main">
+              <span class="device-name">{{ d.name }}</span>
+              <span class="device-meta">{{ d.platform_label }} · добавлено {{ d.created }} · профиль от {{ d.last_profile }}</span>
+            </span>
+            {% if d.suspended %}{% call ui::badge("Приостановлено", "warn") %}{% else %}{% call ui::badge("Активно", "ok") %}{% endif %}
+          </div>
+          <div class="device-actions">
+            <details class="action-panel">
+              <summary class="btn btn-ghost btn-sm">{% call icons::icon("edit") %}Переименовать</summary>
+              <form method="post" action="/cabinet/devices/{{ d.id }}/rename" class="inline-fields">
+                {% call ui::csrf(ctx) %}
+                <label class="sr-only" for="rn-{{ d.id }}">Новое имя</label>
+                <input id="rn-{{ d.id }}" name="name" type="text" maxlength="32" required value="{{ d.name }}">
+                <button class="btn btn-outline btn-sm" type="submit">Сохранить</button>
+              </form>
+            </details>
+            <details class="action-panel">
+              <summary class="btn btn-ghost btn-sm">{% call icons::icon("refresh") %}Перевыпустить</summary>
+              <form method="post" action="/cabinet/devices/{{ d.id }}/reissue" class="confirm-box">
+                {% call ui::csrf(ctx) %}
+                <p>Будут созданы новые ключи. <strong>Старый профиль сразу перестанет работать</strong> — понадобится импортировать новый.</p>
+                <button class="btn btn-secondary btn-sm" type="submit">{% call icons::icon("refresh") %}Перевыпустить профиль</button>
+              </form>
+            </details>
+            <details class="action-panel">
+              <summary class="btn btn-ghost btn-sm btn-danger-text">{% call icons::icon("trash") %}Удалить</summary>
+              <form method="post" action="/cabinet/devices/{{ d.id }}/delete" class="confirm-box">
+                {% call ui::csrf(ctx) %}
+                <p>Устройство «{{ d.name }}» будет удалено, его профиль перестанет работать. Это нельзя отменить.</p>
+                <button class="btn btn-danger btn-sm" type="submit">{% call icons::icon("trash") %}Удалить устройство</button>
+              </form>
+            </details>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Добавить устройство</h2>
+      {% if can_add %}
+      <form method="post" action="/cabinet/devices/add" class="stack">
+        {% call ui::csrf(ctx) %}
+        <div class="field">
+          <label for="dev-name">Название</label>
+          <input id="dev-name" name="name" type="text" maxlength="32" placeholder="{{ default_name }}" autocomplete="off">
+          <p class="hint">Например, «Телефон» или «Ноутбук». Можно оставить пустым.</p>
+        </div>
+        <fieldset class="field">
+          <legend>Приложение</legend>
+          <div class="choice-list">
+            <label class="choice">
+              <input type="radio" name="platform" value="nyqorix" checked>
+              <span class="choice-box">
+                <span class="choice-icon">{% call icons::icon("android") %}</span>
+                <span class="choice-text"><strong>Приложение Nyqorix VPN</strong><small>Android · WireGuard и NQX</small></span>
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="platform" value="wireguard">
+              <span class="choice-box">
+                <span class="choice-icon tone-secondary">{% call icons::icon("shield") %}</span>
+                <span class="choice-text"><strong>WireGuard</strong><small>iPhone, iPad, Windows, macOS, Linux, Android</small></span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <button class="btn btn-primary btn-block" type="submit">{% call icons::icon("plus") %}Добавить и получить профиль</button>
+        <div class="hint">{% call icons::icon("lock") %}<span>Профиль с ключами покажем один раз и нигде не сохраним.</span></div>
+      </form>
+      {% else if has_sub %}
+        {% call ui::empty("devices", "Достигнут лимит устройств", "Удалите ненужное устройство или перейдите на тариф с большим числом устройств.") %}
+        <div class="center"><a class="btn btn-secondary" href="/cabinet/plans">{% call icons::icon("sparkles") %}Улучшить тариф</a></div>
+      {% else %}
+        {% call ui::empty("lock", "Нужна подписка", "Устройства добавляются при активной подписке или пробном периоде.") %}
+        <div class="center"><a class="btn btn-primary" href="/cabinet/plans">Выбрать тариф</a></div>
+      {% endif %}
+    </section>
+  </div>
+</section>
+{% endblock %}

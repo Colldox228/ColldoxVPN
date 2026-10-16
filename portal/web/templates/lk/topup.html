@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Пополнение баланса · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Пополнение баланса</h1>
+      <p class="page-sub">Сейчас на балансе <strong>{{ balance }}</strong>. Деньги на балансе не сгорают.</p>
+    </div>
+  </div>
+
+  {% if !stars && !cryptobot %}
+  <div class="card">
+    {% call ui::empty("wallet", "Пополнение временно недоступно", "Способы оплаты не настроены. Напишите в поддержку — поможем.") %}
+  </div>
+  {% else %}
+  <form method="post" action="/cabinet/topup" class="grid grid-main topup-form">
+    {% call ui::csrf(ctx) %}
+    <section class="card">
+      <h2 class="card-title">1. Сумма</h2>
+      <div class="amount-grid" role="radiogroup" aria-label="Сумма пополнения">
+        {% for a in amounts %}
+        <label class="amount-option">
+          <input type="radio" name="amount" value="{{ a.value }}"{% if a.checked %} checked{% endif %}>
+          <span class="amount-box">
+            <span class="amount-value">{{ a.label }}</span>
+            {% if stars %}<span class="amount-stars">{% call icons::icon("star") %}{{ a.stars }}</span>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="field">
+        <label for="custom">Другая сумма, ₽</label>
+        <input id="custom" name="custom" type="text" inputmode="decimal" autocomplete="off" placeholder="Например, 750" value="{{ custom }}" data-custom-amount>
+        <p class="hint">От {{ min }} до {{ max }}.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">2. Способ оплаты</h2>
+      <div class="choice-list">
+        {% if stars %}
+        <label class="choice">
+          <input type="radio" name="method" value="stars" checked>
+          <span class="choice-box">
+            <span class="choice-icon">{% call icons::icon("star") %}</span>
+            <span class="choice-text"><strong>Telegram Stars</strong><small>1 ⭐ = {{ rate }} · счёт откроется в Telegram</small></span>
+          </span>
+        </label>
+        {% endif %}
+        {% if cryptobot %}
+        <label class="choice">
+          <input type="radio" name="method" value="cryptobot"{% if !stars %} checked{% endif %}>
+          <span class="choice-box">
+            <span class="choice-icon tone-secondary">{% call icons::icon("coins") %}</span>
+            <span class="choice-text"><strong>Криптовалюта</strong><small>CryptoBot · {{ assets }}</small></span>
+          </span>
+        </label>
+        {% endif %}
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Перейти к оплате{% call icons::icon("arrow") %}</button>
+      <p class="hint">Баланс пополнится автоматически, как только платёж пройдёт. Вопросы по оплате — {% if !ctx.support_url().is_empty() %}<a href="{{ ctx.support_url() }}" rel="noopener">{{ ctx.support() }}</a>{% else %}{{ ctx.support() }}{% endif %}.</p>
+    </section>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

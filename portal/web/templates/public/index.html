@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}{{ ctx.brand() }} — VPN на WireGuard и Nyqorix Transport{% endblock %}
+{% block body_class %}page-landing{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy">
+      <p class="pill">{% call icons::icon("shield") %}WireGuard · Nyqorix Transport (NQX)</p>
+      <h1>VPN для телефона и&nbsp;компьютера — <span class="grad-text">просто и&nbsp;под контролем</span></h1>
+      <p class="lead">Подключение на&nbsp;проверенном WireGuard и нашем протоколе NQX поверх QUIC или TLS&nbsp;1.3. Подписка, устройства и оплата — в&nbsp;Telegram-боте {{ ctx.bot_handle() }} или в личном кабинете.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="{{ ctx.bot_url() }}" rel="noopener">{% call icons::icon("send") %}Открыть Telegram-бота</a>
+        {% if ctx.logged_in() %}
+        <a class="btn btn-outline btn-lg" href="/cabinet">Личный кабинет</a>
+        {% else %}
+        <a class="btn btn-outline btn-lg" href="/download">{% call icons::icon("download") %}Скачать приложение</a>
+        {% endif %}
+      </div>
+      <ul class="hero-facts">
+        {% if trial_days > 0 %}<li>{% call icons::icon("sparkles") %}{{ trial_label }} бесплатно</li>{% endif %}
+        {% if max_devices > 0 %}<li>{% call icons::icon("devices") %}до {{ max_devices }} устройств</li>{% endif %}
+        <li>{% call icons::icon("star") %}оплата звёздами Telegram</li>
+      </ul>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="orbit orbit-1"></div>
+      <div class="orbit orbit-2"></div>
+      <div class="orbit orbit-3"></div>
+      <img class="hero-mark" src="{{ ctx.asset("img/mark.svg") }}" alt="" width="168" height="168">
+      <span class="chip chip-a">{% call icons::icon("shield") %}WireGuard</span>
+      <span class="chip chip-b">{% call icons::icon("layers") %}NQX · QUIC</span>
+      <span class="chip chip-c">{% call icons::icon("lock") %}TLS 1.3</span>
+      <span class="chip chip-d">{% call icons::icon("devices") %}iOS · Android · ПК</span>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Возможности</p>
+      <h2>Что вы получаете</h2>
+    </div>
+    <div class="grid grid-3 features">
+      <article class="feature card">
+        <div class="feature-icon">{% call icons::icon("shield") %}</div>
+        <h3>WireGuard в основе</h3>
+        <p>Проверенный протокол с современной криптографией. Подходят официальные приложения WireGuard для iPhone, iPad, Windows, macOS и Linux.</p>
+      </article>
+      <article class="feature card">
+        <div class="feature-icon tone-secondary">{% call icons::icon("layers") %}</div>
+        <h3>Nyqorix Transport (NQX)</h3>
+        <p>Наш протокол поверх QUIC (UDP) или TLS 1.3 (TCP) — для сетей, где UDP работает плохо. Экспериментальный режим в приложении для Android.</p>
+      </article>
+      <article class="feature card">
+        <div class="feature-icon">{% call icons::icon("key") %}</div>
+        <h3>Ключи — только у вас</h3>
+        <p>Профиль с ключами показывается один раз и не хранится на сайте. Потеряли его — перевыпустите, старый перестанет работать.</p>
+      </article>
+      <article class="feature card">
+        <div class="feature-icon tone-secondary">{% call icons::icon("devices") %}</div>
+        <h3>Несколько устройств</h3>
+        <p>{% if max_devices > 0 %}До {{ max_devices }} устройств на одной подписке{% else %}Несколько устройств на одной подписке{% endif %}: телефон, ноутбук, планшет. Устройства можно менять в любой момент.</p>
+      </article>
+      <article class="feature card">
+        <div class="feature-icon">{% call icons::icon("send") %}</div>
+        <h3>Всё в Telegram</h3>
+        <p>Бот {{ ctx.bot_handle() }} показывает баланс и срок подписки, выдаёт профили и напоминает об окончании подписки заранее.</p>
+      </article>
+      <article class="feature card">
+        <div class="feature-icon tone-secondary">{% call icons::icon("star") %}</div>
+        <h3>Оплата звёздами</h3>
+        <p>Баланс пополняется звёздами Telegram{% if cryptobot %} или криптовалютой через CryptoBot{% endif %}. Подписка оплачивается с баланса, остаток не сгорает.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="how">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Как начать</p>
+      <h2>Три шага до подключения</h2>
+    </div>
+    <ol class="steps">
+      <li class="step card">
+        <span class="step-num">1</span>
+        <h3>Откройте бота</h3>
+        <p>Нажмите «Старт» в {{ ctx.bot_handle() }} или войдите на сайте через Telegram — аккаунт создастся сам.</p>
+      </li>
+      <li class="step card">
+        <span class="step-num">2</span>
+        <h3>Оформите подписку</h3>
+        <p>{% if trial_days > 0 %}Начните с бесплатного пробного периода или выберите тариф.{% else %}Пополните баланс и выберите тариф.{% endif %} Продлить можно в пару нажатий.</p>
+      </li>
+      <li class="step card">
+        <span class="step-num">3</span>
+        <h3>Добавьте устройство</h3>
+        <p>Выберите приложение, отсканируйте QR-код или откройте файл профиля — и подключайтесь.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="plans">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Тарифы</p>
+      <h2>Простые цены без скрытых платежей</h2>
+      <p class="muted">Месяц — 30 дней. Чем дольше срок, тем дешевле месяц.{% if trial_days > 0 %} Новым пользователям — {{ trial_label }} бесплатно.{% endif %}</p>
+    </div>
+    {% if plans.is_empty() %}
+    <div class="card empty">
+      <div class="empty-icon">{% call icons::icon("layers") %}</div>
+      <p class="empty-title">Тарифы скоро появятся</p>
+      <p class="empty-text">Следите за новостями в {{ ctx.brand_tg() }}.</p>
+    </div>
+    {% else %}
+    <div class="grid grid-plans">
+      {% for p in plans %}
+      <article class="plan card{% if p.featured %} plan-featured{% endif %}">
+        {% if p.featured %}<span class="plan-ribbon">Больше устройств</span>{% endif %}
+        <header class="plan-head">
+          <h3>{{ p.name }}</h3>
+          <p class="plan-devices">{% call icons::icon("devices") %}{{ p.devices_label }}</p>
+        </header>
+        <p class="plan-from">{{ p.from_price }}</p>
+        <ul class="price-list">
+          {% for o in p.prices %}
+          <li>
+            <span class="price-term">{{ o.label }}</span>
+            {% if !o.saving.is_empty() %}<span class="badge badge-ok">{{ o.saving }}</span>{% endif %}
+            <span class="price-value">{{ o.price }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        <a class="btn {% if p.featured %}btn-primary{% else %}btn-outline{% endif %} btn-block" href="{% if ctx.logged_in() %}/cabinet/plans{% else %}/login{% endif %}">Выбрать «{{ p.name }}»</a>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section section-alt" id="apps">
+  <div class="container">
+    <div class="section-head">
+      <p class="eyebrow">Приложения</p>
+      <h2>Подключайтесь с любого устройства</h2>
+    </div>
+    <div class="grid grid-2">
+      <article class="card cta-card">
+        <div class="cta-icon">{% call icons::icon("android") %}</div>
+        <h3>Приложение для Android</h3>
+        <p>Nyqorix VPN: WireGuard и NQX, импорт профиля по QR-коду или файлу.{% if !app_available %} Скоро в доступе.{% endif %}</p>
+        <div class="row">
+          <a class="btn btn-primary" href="/download">{% call icons::icon("download") %}{% if app_available %}Скачать APK{% else %}Подробнее{% endif %}</a>
+          <a class="btn btn-ghost" href="/download#wireguard">WireGuard для других платформ{% call icons::icon("arrow") %}</a>
+        </div>
+      </article>
+      <article class="card cta-card cta-telegram">
+        <div class="cta-icon tone-secondary">{% call icons::icon("send") %}</div>
+        <h3>Telegram-бот {{ ctx.bot_handle() }}</h3>
+        <p>Пополнение, подписка, устройства и уведомления — без регистрации и паролей.</p>
+        <div class="row">
+          <a class="btn btn-secondary" href="{{ ctx.bot_url() }}" rel="noopener">{% call icons::icon("send") %}Открыть бота</a>
+          {% if !ctx.logged_in() %}<a class="btn btn-ghost" href="/login">Войти на сайте{% call icons::icon("arrow") %}</a>{% endif %}
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="faq">
+  <div class="container narrow">
+    <div class="section-head">
+      <p class="eyebrow">Вопросы</p>
+      <h2>Частые вопросы</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>Что будет, когда подписка закончится?</summary>
+        <p>Доступ на устройствах приостановится, а профили сохранятся. После продления подключение восстановится само — перенастраивать устройства не нужно. Бот напомнит об окончании за 3 дня и за 1 день.</p>
+      </details>
+      <details>
+        <summary>Можно ли сменить тариф?</summary>
+        <p>Перейти на тариф с большим числом устройств можно в любой момент: доплачивается разница только за оставшиеся дни. На более дешёвый тариф — после окончания текущего срока.</p>
+      </details>
+      <details>
+        <summary>Я потерял профиль. Что делать?</summary>
+        <p>Профиль показывается один раз. Нажмите «Перевыпустить» у устройства в боте или в личном кабинете — вы получите новый профиль, а старый перестанет работать.</p>
+      </details>
+      <details>
+        <summary>Какие приложения подходят?</summary>
+        <p>На Android — приложение Nyqorix VPN (WireGuard и NQX) или официальное WireGuard. На iPhone, iPad, Windows, macOS и Linux — официальное приложение WireGuard.</p>
+      </details>
+      <details>
+        <summary>Куда писать по вопросам оплаты?</summary>
+        <p>В поддержку: {% if !ctx.support_url().is_empty() %}<a href="{{ ctx.support_url() }}" rel="noopener">{{ ctx.support() }}</a>{% else %}{{ ctx.support() }}{% endif %}. Укажите дату и сумму платежа.</p>
+      </details>
+    </div>
+  </div>
+</section>
+{% endblock %}

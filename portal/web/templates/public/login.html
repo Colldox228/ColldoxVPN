@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}{% if admin %}Вход в админку{% else %}Вход в личный кабинет{% endif %} · {{ ctx.brand() }}{% endblock %}
+{% block main_class %}auth-main{% endblock %}
+{% block content %}
+<section class="container auth-wrap">
+  <div class="auth-card card">
+    <div class="auth-head">
+      <img src="{{ ctx.asset("img/mark.svg") }}" alt="" width="56" height="56" class="auth-mark">
+      <h1>{% if admin %}Вход в админку{% else %}Вход в личный кабинет{% endif %}</h1>
+      <p class="muted">{% if admin %}Только для администраторов {{ ctx.brand() }}. Сессия действует 12 часов.{% else %}Баланс, подписка и устройства — те же, что в Telegram-боте.{% endif %}</p>
+    </div>
+
+    {% if !error.is_empty() %}
+    <div class="flash flash-err" role="alert">{% call icons::icon("alert") %}<span>{{ error }}</span></div>
+    {% endif %}
+
+    {% if !widget_auth_url.is_empty() %}
+    <div class="auth-option">
+      <p class="auth-label">Через Telegram</p>
+      <div class="tg-widget">
+        <script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="{{ ctx.bot_username }}" data-size="large" data-radius="12" data-auth-url="{{ widget_auth_url }}" data-request-access="write"></script>
+      </div>
+      <p class="hint">Telegram спросит подтверждение и передаст сайту только имя, имя пользователя и ID.</p>
+    </div>
+    <div class="divider"><span>или</span></div>
+    {% endif %}
+
+    {% if !bot_login_url.is_empty() %}
+    <div class="auth-option">
+      <a class="btn btn-secondary btn-lg btn-block" href="{{ bot_login_url }}" rel="noopener">{% call icons::icon("send") %}Войти через бота</a>
+      <ol class="steps-mini">
+        <li>Откройте бота <strong>{{ ctx.bot_handle() }}</strong> и нажмите «Старт».</li>
+        <li>Бот пришлёт одноразовую ссылку для входа — она действует 10 минут.</li>
+        <li>Откройте ссылку в этом браузере.</li>
+      </ol>
+    </div>
+    {% else %}
+    <p class="muted center">Вход временно недоступен: бот ещё не настроен.</p>
+    {% endif %}
+
+    <p class="auth-foot">Ещё нет аккаунта? Он создаётся автоматически при первом входе{% if !ctx.public_url.is_empty() %} через Telegram{% endif %}.</p>
+  </div>
+</section>
+{% endblock %}

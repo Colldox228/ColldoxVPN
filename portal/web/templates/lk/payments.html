@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}История платежей · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>История</h1>
+      <p class="page-sub">Пополнения баланса и покупки подписки.</p>
+    </div>
+    <a class="btn btn-outline" href="/cabinet/topup">{% call icons::icon("wallet") %}Пополнить</a>
+  </div>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Пополнения</h2></div>
+    {% if payments.is_empty() %}
+      {% call ui::empty("receipt", "Пополнений пока нет", "Здесь появятся счета на пополнение баланса.") %}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Дата</th><th>Способ</th><th>Оплата</th><th class="num">Зачисление</th><th>Статус</th></tr></thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td data-label="Дата">{{ p.date }}</td>
+            <td data-label="Способ">{{ p.provider }}</td>
+            <td data-label="Оплата" class="mono">{{ p.provider_amount }}</td>
+            <td data-label="Зачисление" class="num strong">{{ p.amount }}</td>
+            <td data-label="Статус">{% call ui::badge(p.status, p.status_class) %}{% if !p.pay_url.is_empty() %} <a class="small" href="{{ p.pay_url }}" rel="noopener">оплатить</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pages > 1 %}
+    <nav class="pager" aria-label="Страницы">
+      {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="/cabinet/payments?page={{ page - 1 }}">← Новее</a>{% endif %}
+      <span class="muted small">Страница {{ page }} из {{ pages }}</span>
+      {% if page < pages %}<a class="btn btn-ghost btn-sm" href="/cabinet/payments?page={{ page + 1 }}">Старее →</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">Подписка</h2></div>
+    {% if purchases.is_empty() %}
+      {% call ui::empty("layers", "Покупок пока нет", "Здесь появятся покупки, продления и пробный период.") %}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Дата</th><th>Операция</th><th>Тариф</th><th>Срок</th><th class="num">Сумма</th><th>Действует до</th></tr></thead>
+        <tbody>
+          {% for p in purchases %}
+          <tr>
+            <td data-label="Дата">{{ p.date }}</td>
+            <td data-label="Операция">{{ p.kind }}</td>
+            <td data-label="Тариф">{{ p.plan }}</td>
+            <td data-label="Срок">{{ p.term }}</td>
+            <td data-label="Сумма" class="num strong">{{ p.price }}</td>
+            <td data-label="Действует до">{{ p.until }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

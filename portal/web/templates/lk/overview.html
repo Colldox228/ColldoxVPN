@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Личный кабинет · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Здравствуйте, {{ ctx.user_name() }}</h1>
+      <p class="page-sub">{{ ctx.user_handle() }} · всё, что есть в боте, доступно и здесь</p>
+    </div>
+    <div class="row">
+      <a class="btn btn-primary" href="/cabinet/topup">{% call icons::icon("wallet") %}Пополнить</a>
+      <a class="btn btn-outline" href="/cabinet/devices">{% call icons::icon("plus") %}Устройство</a>
+    </div>
+  </div>
+
+  {% if let Some(s) = sub %}
+    {% if s.suspended %}
+    <div class="callout callout-warn">{% call icons::icon("alert") %}<div><strong>Доступ приостановлен.</strong> Подписка закончилась — устройства не подключаются. Продлите подписку, и доступ вернётся без перенастройки.<div class="callout-actions"><a class="btn btn-primary btn-sm" href="/cabinet/plans">Продлить</a></div></div></div>
+    {% else if s.ending() %}
+    <div class="callout callout-warn">{% call icons::icon("clock") %}<div><strong>Подписка скоро закончится</strong> — осталось {{ s.days_left }}. {% if s.auto_renew %}Автопродление включено{% if !renew_price.is_empty() %}: спишем {{ renew_price }}, если хватит баланса{% endif %}.{% else %}Продлите заранее, чтобы не потерять доступ.{% endif %}</div></div>
+    {% endif %}
+  {% else %}
+    {% if trial_available %}
+    <div class="callout callout-primary">{% call icons::icon("sparkles") %}<div><strong>Попробуйте бесплатно.</strong> Пробный период — {{ trial_days }} на тарифе «Стандарт», без оплаты.<form method="post" action="/cabinet/plans/trial" class="callout-actions">{% call ui::csrf(ctx) %}<button class="btn btn-primary btn-sm" type="submit">Начать пробный период</button></form></div></div>
+    {% endif %}
+  {% endif %}
+
+  <div class="grid grid-3 kpis">
+    <div class="kpi kpi-primary">
+      <div class="kpi-label">{% call icons::icon("wallet") %}Баланс</div>
+      <div class="kpi-value{% if balance_negative %} text-danger{% endif %}">{{ balance }}</div>
+      <div class="kpi-sub"><a href="/cabinet/topup">Пополнить баланс</a></div>
+    </div>
+    <div class="kpi{% if let Some(s) = sub %}{% if s.suspended || !s.active %} kpi-danger{% else if s.ending() %} kpi-warn{% else %} kpi-secondary{% endif %}{% endif %}">
+      <div class="kpi-label">{% call icons::icon("layers") %}Подписка</div>
+      {% if let Some(s) = sub %}
+      <div class="kpi-value">{{ s.plan_name }}</div>
+      <div class="kpi-sub">
+        {% if s.active %}до {{ s.until }} · ещё {{ s.days_left }}{% else %}закончилась {{ s.until }}{% endif %}
+      </div>
+      {% if s.active %}<progress class="meter{% if s.ending() %} meter-warn{% endif %}" max="30" value="{{ s.meter }}" aria-label="Осталось дней">{{ s.days_left }}</progress>{% endif %}
+      <div class="kpi-tags">
+        {% if s.is_trial %}{% call ui::badge("Пробный период", "info") %}{% endif %}
+        {% if s.auto_renew %}{% call ui::badge("Автопродление", "ok") %}{% endif %}
+      </div>
+      {% else %}
+      <div class="kpi-value muted-value">Нет подписки</div>
+      <div class="kpi-sub"><a href="/cabinet/plans">Выбрать тариф</a></div>
+      {% endif %}
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">{% call icons::icon("devices") %}Устройства</div>
+      <div class="kpi-value">{{ devices_count }}{% if let Some(s) = sub %}<span class="kpi-of"> из {{ s.devices_limit }}</span>{% endif %}</div>
+      <div class="kpi-sub"><a href="/cabinet/devices">Управлять устройствами</a></div>
+    </div>
+  </div>
+
+  <div class="grid grid-main">
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Устройства</h2>
+        <a class="btn btn-ghost btn-sm" href="/cabinet/devices">Все{% call icons::icon("arrow") %}</a>
+      </div>
+      {% if devices.is_empty() %}
+        {% call ui::empty("devices", "Устройств пока нет", "Добавьте устройство — получите QR-код и файл профиля для приложения.") %}
+        <div class="center"><a class="btn btn-primary" href="/cabinet/devices">{% call icons::icon("plus") %}Добавить устройство</a></div>
+      {% else %}
+      <ul class="device-list">
+        {% for d in devices %}
+        <li class="device-row">
+          <span class="device-icon">{% if d.is_wireguard() %}{% call icons::icon("shield") %}{% else %}{% call icons::icon("android") %}{% endif %}</span>
+          <span class="device-main">
+            <span class="device-name">{{ d.name }}</span>
+            <span class="device-meta">{{ d.platform_label }} · добавлено {{ d.created }}</span>
+          </span>
+          {% if d.suspended %}{% call ui::badge("Приостановлено", "warn") %}{% else %}{% call ui::badge("Активно", "ok") %}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <aside class="card">
+      <div class="card-header"><h2 class="card-title">Быстрые действия</h2></div>
+      <nav class="action-list">
+        <a href="/cabinet/plans">{% call icons::icon("layers") %}<span><strong>{% if sub.is_some() %}Продлить или улучшить{% else %}Оформить подписку{% endif %}</strong><small>Тарифы и сроки</small></span>{% call icons::icon("arrow") %}</a>
+        <a href="/cabinet/devices">{% call icons::icon("qr") %}<span><strong>Добавить устройство</strong><small>QR-код и файл профиля</small></span>{% call icons::icon("arrow") %}</a>
+        <a href="/cabinet/referral">{% call icons::icon("gift") %}<span><strong>Пригласить друга</strong><small>Бонус с каждого пополнения</small></span>{% call icons::icon("arrow") %}</a>
+        <a href="/download">{% call icons::icon("download") %}<span><strong>Скачать приложение</strong><small>Android и WireGuard</small></span>{% call icons::icon("arrow") %}</a>
+      </nav>
+    </aside>
+  </div>
+</section>
+{% endblock %}

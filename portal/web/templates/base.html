@@ -1,0 +1,76 @@
+{% import "partials/icons.html" as icons -%}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0F1A">
+<title>{% block title %}{{ ctx.brand() }}{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ ctx.brand() }}: VPN на WireGuard и Nyqorix Transport (NQX). Подписка, устройства и оплата — в Telegram-боте и личном кабинете.{% endblock %}">
+<link rel="icon" href="{{ ctx.asset("favicon.svg") }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ ctx.asset("css/nyqorix.css") }}">
+<script src="{{ ctx.asset("js/app.js") }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label="{{ ctx.brand() }} — на главную">
+      <img src="{{ ctx.asset("img/logo.svg") }}" alt="{{ ctx.brand() }}" width="150" height="36">
+    </a>
+    <nav class="main-nav" aria-label="Основное меню">
+      <a href="/#plans">Тарифы</a>
+      <a href="/download" class="{{ ctx.active("/download") }}" aria-current="{{ ctx.current("/download") }}">Скачать</a>
+      <a href="{{ ctx.bot_url() }}" rel="noopener">Telegram</a>
+    </nav>
+    <div class="header-actions">
+      {% if ctx.logged_in() %}
+        {% if ctx.is_admin %}<a class="btn btn-ghost btn-sm hide-sm" href="/admin">Админка</a>{% endif %}
+        <a class="user-chip" href="/cabinet" title="Личный кабинет">
+          <span class="avatar" aria-hidden="true">{{ ctx.user_initial() }}</span>
+          <span class="user-chip-name">{{ ctx.user_name() }}</span>
+        </a>
+        <form method="post" action="/logout" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ ctx.csrf() }}">
+          <button class="btn btn-ghost btn-sm btn-icon-sm" type="submit" title="Выйти" aria-label="Выйти">{% call icons::icon("logout") %}<span class="hide-sm">Выйти</span></button>
+        </form>
+      {% else %}
+        <a class="btn btn-primary btn-sm" href="/login">Войти</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+{% block subnav %}{% endblock %}
+<main id="main" class="site-main {% block main_class %}{% endblock %}">
+{% if let Some(f) = ctx.flash %}
+  <div class="container flash-wrap">
+    <div class="flash flash-{{ f.kind() }}" role="status">
+      {% if f.kind() == "ok" %}{% call icons::icon("check") %}{% else if f.kind() == "err" %}{% call icons::icon("alert") %}{% else %}{% call icons::icon("info") %}{% endif %}
+      <span>{{ f.text }}</span>
+    </div>
+  </div>
+{% endif %}
+{% block content %}{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <img src="{{ ctx.asset("img/mark.svg") }}" alt="" width="36" height="36">
+      <div>
+        <strong>{{ ctx.brand() }}</strong>
+        <p>WireGuard и Nyqorix Transport (NQX). Управление подпиской — в Telegram и личном кабинете.</p>
+      </div>
+    </div>
+    <nav class="footer-links" aria-label="Ссылки">
+      <a href="/#plans">Тарифы</a>
+      <a href="/download">Скачать приложение</a>
+      <a href="/cabinet">Личный кабинет</a>
+      <a href="{{ ctx.bot_url() }}" rel="noopener">Telegram-бот</a>
+      {% if !ctx.support_url().is_empty() %}<a href="{{ ctx.support_url() }}" rel="noopener">Поддержка</a>{% endif %}
+    </nav>
+    <p class="footer-copy">© {{ ctx.year() }} Nyqorix Network · {{ ctx.brand_tg() }}</p>
+  </div>
+</footer>
+</body>
+</html>

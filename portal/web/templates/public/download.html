@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}Скачать приложение · {{ ctx.brand() }}{% endblock %}
+{% block description %}Приложение {{ ctx.brand() }} для Android и официальные приложения WireGuard для iPhone, iPad, Windows, macOS и Linux.{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-wide">
+    <p class="eyebrow">Приложения</p>
+    <h1>Скачать {{ ctx.brand() }}</h1>
+    <p class="page-sub">Приложение Nyqorix VPN для Android поддерживает WireGuard и NQX. На остальных устройствах используйте официальное приложение WireGuard — профиль для него выдаётся в боте и в личном кабинете.</p>
+  </div>
+
+  <div class="grid grid-download">
+    <article class="card download-card">
+      <div class="download-head">
+        <div class="cta-icon">{% call icons::icon("android") %}</div>
+        <div>
+          <h2>Nyqorix VPN для Android</h2>
+          <p class="muted">Android 8.0 и новее · WireGuard и NQX (QUIC / TLS 1.3)</p>
+        </div>
+      </div>
+      {% if available %}
+      <dl class="meta-list">
+        {% if !version.is_empty() %}<div><dt>Версия</dt><dd>{{ version }}</dd></div>{% endif %}
+        {% if !size.is_empty() %}<div><dt>Размер</dt><dd>{{ size }}</dd></div>{% endif %}
+        {% if !sha256.is_empty() %}
+        <div class="meta-wide"><dt>SHA-256</dt><dd><code class="hash" id="apk-sha">{{ sha256 }}</code><button class="btn btn-ghost btn-xs" type="button" data-copy="#apk-sha">{% call icons::icon("copy") %}<span>Копировать</span></button></dd></div>
+        {% endif %}
+      </dl>
+      <a class="btn btn-primary btn-lg" href="/download/nyqorix.apk"{% if !external %} download{% endif %}>{% call icons::icon("download") %}Скачать APK</a>
+      {% if external %}<p class="hint">Файл откроется со страницы релиза.</p>{% endif %}
+      {% else %}
+      <div class="callout callout-info">{% call icons::icon("info") %}<div><strong>Сборка скоро появится.</strong> Пока используйте официальное приложение WireGuard для Android — профиль для него выдаётся в боте и в личном кабинете.</div></div>
+      {% endif %}
+
+      <h3 class="subhead">Как установить</h3>
+      <ol class="steps-mini">
+        <li>Скачайте APK на телефон{% if !sha256.is_empty() %} и при желании сверьте SHA-256{% endif %}.</li>
+        <li>Откройте файл и разрешите установку из этого источника, если Android попросит.</li>
+        <li>В боте {{ ctx.bot_handle() }} или в <a href="/cabinet/devices">личном кабинете</a> добавьте устройство с типом «Приложение Nyqorix VPN».</li>
+        <li>В приложении нажмите «Добавить профиль» и отсканируйте QR-код или выберите файл <code>.nyqorix</code>.</li>
+      </ol>
+      {% if !changelog.is_empty() %}
+      <h3 class="subhead">Что нового{% if !version.is_empty() %} в {{ version }}{% endif %}</h3>
+      <ul class="bullets">
+        {% for line in changelog %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </article>
+
+    <article class="card" id="wireguard">
+      <div class="download-head">
+        <div class="cta-icon tone-secondary">{% call icons::icon("shield") %}</div>
+        <div>
+          <h2>WireGuard для других устройств</h2>
+          <p class="muted">Официальные приложения проекта WireGuard</p>
+        </div>
+      </div>
+      <ul class="store-list">
+        {% for a in wg_apps %}
+        <li>
+          <a href="{{ a.url }}" rel="noopener noreferrer" target="_blank">
+            <span class="store-platform">{% if a.platform == "Windows" || a.platform == "macOS" || a.platform == "Linux" %}{% call icons::icon("monitor") %}{% else %}{% call icons::icon("phone") %}{% endif %}{{ a.platform }}</span>
+            <span class="store-name">{{ a.store }}{% call icons::icon("external") %}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      <h3 class="subhead">Как подключить</h3>
+      <ol class="steps-mini">
+        <li>Добавьте устройство с типом «WireGuard» в боте или в <a href="/cabinet/devices">личном кабинете</a>.</li>
+        <li>На телефоне: в WireGuard нажмите «+» → «Сканировать QR-код».</li>
+        <li>На компьютере: «Импорт туннеля из файла» и выберите файл <code>.conf</code>.</li>
+      </ol>
+    </article>
+  </div>
+</section>
+{% endblock %}

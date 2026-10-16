@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}{{ title }} · {{ ctx.brand() }}{% endblock %}
+{% block content %}
+<section class="container narrow">
+  <div class="card card-center error-card">
+    <div class="error-icon">{% call icons::icon("alert") %}</div>
+    <p class="eyebrow">Ошибка {{ status }}</p>
+    <h1>{{ title }}</h1>
+    <p class="lead">{{ text }}</p>
+    <div class="row center">
+      {% if ctx.logged_in() %}
+      <a class="btn btn-primary" href="/cabinet">В личный кабинет</a>
+      {% else %}
+      <a class="btn btn-primary" href="/">На главную</a>
+      {% endif %}
+      <a class="btn btn-outline" href="{{ ctx.bot_url() }}" rel="noopener">{% call icons::icon("send") %}Открыть бота</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

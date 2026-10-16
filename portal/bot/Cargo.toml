@@ -12,9 +12,9 @@ nyqorix-portal-core.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 nyqorix-portal-core = { workspace = true, features = ["testing"] }
+nyqorix-common.workspace = true

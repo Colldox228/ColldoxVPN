@@ -506,6 +506,7 @@ mock-сервер).
 | пополнение: сумма | `tp:<amount_minor>`, «другая сумма» `tp:custom` (ждём число в следующем сообщении) |
 | пополнение: способ | `tp:<amount_minor>:stars` / `tp:<amount_minor>:cb` |
 | устройство | `dv:<device_id>`; `dv:add` → `dv:add:nyqorix` / `dv:add:wg`; `dv:re:<id>` (подтверждение `dv:re!:<id>`); `dv:rn:<id>` (ждём новое имя); `dv:del:<id>` (подтверждение `dv:del!:<id>`) |
+| приложение: APK файлом (в разделе `m:app`, если APK лежит в `data_dir/downloads`; иначе там URL-кнопка на `app_external_url` или `/download`) | `app:apk` |
 | назад | `m:main` (или раздел) |
 
 Команды: `/start [ref_<code>|login|admin]`, `/menu`, `/balance`,
@@ -551,9 +552,10 @@ mock-сервер).
 | GET `/` | главная: преимущества, тарифы из БД, кнопки «Telegram-бот», «Скачать», «Войти»; `?ref=` → cookie `nq_ref` |
 | GET `/download` | версия, размер, SHA-256, инструкция, ссылки на WireGuard для других платформ |
 | GET `/download/nyqorix.apk` | файл APK (`Content-Disposition: attachment`) или 302 на `app_external_url` |
-| GET `/login` | виджет Telegram (если задан public_url и имя бота) + «Войти через бота» (`https://t.me/<bot>?start=login`) |
-| GET `/auth/telegram` | callback виджета (`id, first_name, last_name, username, photo_url, auth_date, hash`) |
-| GET `/auth/link?t=<token>` | вход по одноразовой ссылке из бота |
+| GET `/login` | виджет Telegram (если задан public_url и имя бота) + «Войти через бота» (`https://t.me/<bot>?start=login`); `?scope=admin` — вход в админку (виджет с `scope=admin`, кнопка `?start=admin`) |
+| GET `/auth/telegram` | callback виджета (`id, first_name, last_name, username, photo_url, auth_date, hash`; подписаны только эти поля); `&scope=admin` → admin-сессия и `/admin` |
+| GET `/auth/link?t=<token>` | вход по одноразовой ссылке из бота: страница с кнопкой «Войти» (токен не тратится — превью ссылок и предзагрузка его не расходуют) |
+| POST `/auth/link` (поле `t`) | тратит токен (`lk` → кабинет, `admin` → admin-сессия и `/admin`); проверка `Origin` |
 | POST `/logout` | выход |
 | POST `/tg/webhook` | webhook Telegram (если режим webhook) |
 | POST `/pay/cryptobot` | webhook CryptoBot |

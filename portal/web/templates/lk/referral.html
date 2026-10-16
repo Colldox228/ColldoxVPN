@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Пригласить друзей · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Пригласите друзей</h1>
+      <p class="page-sub">Вы получаете {{ percent }}&nbsp;% от каждого пополнения приглашённых, а они — {{ welcome_bonus }} на баланс при первом пополнении.</p>
+    </div>
+  </div>
+
+  <div class="grid grid-3 kpis">
+    {% call ui::kpi("Приглашено", invited, "по вашей ссылке", "") %}
+    {% call ui::kpi("Пополнили баланс", paid, "хотя бы один раз", "secondary") %}
+    {% call ui::kpi("Заработано", earned, "начислено на баланс", "primary") %}
+  </div>
+
+  <div class="grid grid-main">
+    <section class="card">
+      <h2 class="card-title">Ваши ссылки</h2>
+      <div class="stack">
+        {% if !bot_link.is_empty() %}
+        <div class="field">
+          <label for="ref-bot">{% call icons::icon("send") %} Ссылка на Telegram-бота</label>
+          <div class="copy-field">
+            <input id="ref-bot" class="code" type="text" readonly value="{{ bot_link }}">
+            <button class="btn btn-primary btn-sm" type="button" data-copy="#ref-bot">{% call icons::icon("copy") %}<span>Скопировать</span></button>
+          </div>
+        </div>
+        {% endif %}
+        {% if !site_link.is_empty() %}
+        <div class="field">
+          <label for="ref-site">{% call icons::icon("globe") %} Ссылка на сайт</label>
+          <div class="copy-field">
+            <input id="ref-site" class="code" type="text" readonly value="{{ site_link }}">
+            <button class="btn btn-outline btn-sm" type="button" data-copy="#ref-site">{% call icons::icon("copy") %}<span>Скопировать</span></button>
+          </div>
+        </div>
+        {% endif %}
+        {% if bot_link.is_empty() && site_link.is_empty() %}
+        <p class="muted">Ссылки появятся, когда бот будет настроен.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <aside class="card">
+      <h2 class="card-title">Как это работает</h2>
+      <ol class="steps-mini">
+        <li>Отправьте ссылку другу.</li>
+        <li>Друг открывает бота или сайт по ссылке и входит впервые.</li>
+        <li>С каждого оплаченного пополнения друга вам начисляется {{ percent }}&nbsp;% суммы, а друг получает {{ welcome_bonus }} при первом пополнении.</li>
+      </ol>
+      <p class="hint">Пригласить можно только новых пользователей. Бонусы зачисляются на баланс автоматически и тратятся на подписку.</p>
+    </aside>
+  </div>
+</section>
+{% endblock %}

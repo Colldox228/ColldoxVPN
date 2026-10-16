@@ -15,6 +15,17 @@ tracing.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+base64.workspace = true
+futures.workspace = true
+# Server-side templates with automatic HTML escaping (portal/web/templates).
+askama = "0.14.0"
+# Form bodies (application/x-www-form-urlencoded) and raw query strings.
+serde_urlencoded = "0.7.1"
 
 [dev-dependencies]
 nyqorix-portal-core = { workspace = true, features = ["testing"] }
+tower = { workspace = true, features = ["util"] }
+http-body-util.workspace = true
+ring.workspace = true
+hex.workspace = true
+tempfile.workspace = true

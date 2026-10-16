@@ -1,0 +1,12 @@
+{% import "partials/icons.html" as icons -%}
+<nav class="subnav" aria-label="Личный кабинет">
+  <div class="container subnav-inner">
+    <a href="/cabinet" class="{{ ctx.active("/cabinet") }}" aria-current="{{ ctx.current("/cabinet") }}">{% call icons::icon("grid") %}<span>Обзор</span></a>
+    <a href="/cabinet/plans" class="{{ ctx.active("/cabinet/plans") }}" aria-current="{{ ctx.current("/cabinet/plans") }}">{% call icons::icon("layers") %}<span>Подписка</span></a>
+    <a href="/cabinet/devices" class="{{ ctx.active("/cabinet/devices") }}" aria-current="{{ ctx.current("/cabinet/devices") }}">{% call icons::icon("devices") %}<span>Устройства</span></a>
+    <a href="/cabinet/topup" class="{{ ctx.active("/cabinet/topup") }}" aria-current="{{ ctx.current("/cabinet/topup") }}">{% call icons::icon("wallet") %}<span>Пополнить</span></a>
+    <a href="/cabinet/referral" class="{{ ctx.active("/cabinet/referral") }}" aria-current="{{ ctx.current("/cabinet/referral") }}">{% call icons::icon("gift") %}<span>Друзья</span></a>
+    <a href="/cabinet/payments" class="{{ ctx.active("/cabinet/payments") }}" aria-current="{{ ctx.current("/cabinet/payments") }}">{% call icons::icon("receipt") %}<span>История</span></a>
+    {% if ctx.is_admin %}<a href="/admin" class="subnav-admin">{% call icons::icon("settings") %}<span>Админка</span></a>{% endif %}
+  </div>
+</nav>

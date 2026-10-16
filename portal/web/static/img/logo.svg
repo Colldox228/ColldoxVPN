@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 36" width="150" height="36">
+  <title>Nyqorix VPN</title>
+  <defs>
+    <linearGradient id="lg" x1="4" y1="3" x2="31" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#5B8CFF"/>
+    </linearGradient>
+    <linearGradient id="lf" x1="18" y1="3" x2="18" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#16263A"/>
+      <stop offset="1" stop-color="#0F1626"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(18 17.4) rotate(-28)">
+    <ellipse rx="15.8" ry="5.4" fill="none" stroke="url(#lg)" stroke-width="1.5" opacity="0.55"/>
+  </g>
+  <path d="M18 3.1 29 7.1v8.9c0 7.3-4.6 13-11 15.9C11.6 29 7 23.3 7 16V7.1Z" fill="url(#lf)" stroke="url(#lg)" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="18" cy="17.1" r="4.1" fill="#3DDC97"/>
+  <g transform="translate(18 17.4) rotate(-28)">
+    <path d="M-15.8 0A15.8 5.4 0 0 0 15.8 0" fill="none" stroke="url(#lg)" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="13.1" cy="3" r="2.1" fill="#3DDC97" stroke="#0B0F1A" stroke-width="1"/>
+  </g>
+  <text x="40" y="24.5" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'DejaVu Sans', sans-serif" font-size="20" font-weight="700" letter-spacing="-0.3" fill="#E8ECF5">Nyqorix<tspan dx="5" font-size="12.5" font-weight="600" letter-spacing="1.2" fill="#8A94AD">VPN</tspan></text>
+</svg>

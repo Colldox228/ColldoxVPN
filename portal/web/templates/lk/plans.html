@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Подписка · {{ ctx.brand() }}{% endblock %}
+{% block subnav %}{% include "partials/lk_nav.html" %}{% endblock %}
+{% block content %}
+<section class="container">
+  <div class="page-head page-head-row">
+    <div>
+      <h1>Подписка</h1>
+      <p class="page-sub">Оплата — с баланса. Сейчас на балансе <strong>{{ balance }}</strong>.</p>
+    </div>
+    <a class="btn btn-outline" href="/cabinet/topup">{% call icons::icon("wallet") %}Пополнить</a>
+  </div>
+
+  {% if !quote_error.is_empty() %}
+  <div class="callout callout-danger">{% call icons::icon("alert") %}<div><strong>Не получится.</strong> {{ quote_error }}</div></div>
+  {% endif %}
+
+  {% if let Some(c) = confirm %}
+  <section class="card confirm confirm-{{ c.kind }}" id="confirm" aria-labelledby="confirm-title">
+    <div class="confirm-head">
+      <span class="badge badge-{% if c.kind == "upgrade" %}info{% else if c.kind == "renew" %}ok{% else %}primary{% endif %}">{{ c.title }}</span>
+      <h2 id="confirm-title">«{{ c.plan_name }}»</h2>
+      <p class="muted">{{ c.lead }}</p>
+    </div>
+    <dl class="quote">
+      <div><dt>Срок</dt><dd>{{ c.term }}</dd></div>
+      <div><dt>Действует до</dt><dd>{{ c.until }}</dd></div>
+      <div><dt>Баланс сейчас</dt><dd>{{ c.balance }}</dd></div>
+      <div><dt>Баланс после оплаты</dt><dd{% if !c.affordable %} class="text-danger"{% endif %}>{{ c.balance_after }}</dd></div>
+      <div class="quote-total"><dt>К оплате</dt><dd>{{ c.price }}</dd></div>
+    </dl>
+    {% if c.affordable %}
+    <form method="post" action="{{ c.action }}" class="confirm-actions">
+      {% call ui::csrf(ctx) %}
+      <input type="hidden" name="plan" value="{{ c.plan }}">
+      <input type="hidden" name="months" value="{{ c.months }}">
+      <input type="hidden" name="price" value="{{ c.price_minor }}">
+      <button class="btn btn-primary btn-lg" type="submit">{% call icons::icon("check") %}{{ c.button }}</button>
+      <a class="btn btn-ghost" href="/cabinet/plans">Отмена</a>
+    </form>
+    {% else %}
+    <div class="callout callout-warn">{% call icons::icon("wallet") %}<div>Не хватает <strong>{{ c.missing }}</strong>. Пополните баланс и вернитесь к оплате.</div></div>
+    <div class="confirm-actions">
+      <a class="btn btn-primary btn-lg" href="/cabinet/topup?amount={{ c.topup_minor }}">{% call icons::icon("wallet") %}Пополнить баланс</a>
+      <a class="btn btn-ghost" href="/cabinet/plans">Отмена</a>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <div class="grid grid-2 sub-cards">
+    {% if let Some(s) = sub %}
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Текущая подписка</h2>
+        {% if s.suspended %}{% call ui::badge("Доступ приостановлен", "danger") %}{% else if s.active %}{% call ui::badge("Активна", "ok") %}{% else %}{% call ui::badge("Закончилась", "danger") %}{% endif %}
+      </div>
+      <div class="sub-summary">
+        <div class="sub-plan">{{ s.plan_name }}{% if s.is_trial %} {% call ui::badge("Пробный период", "info") %}{% endif %}</div>
+        <p class="muted">{% if s.active %}До {{ s.until }} · ещё {{ s.days_left }} · до {{ s.devices_limit }} устройств{% else %}Закончилась {{ s.until }}{% endif %}</p>
+        {% if s.active %}<progress class="meter{% if s.ending() %} meter-warn{% endif %}" max="30" value="{{ s.meter }}" aria-label="Осталось дней">{{ s.days_left }}</progress>{% endif %}
+      </div>
+      <form method="post" action="/cabinet/plans/autorenew" class="toggle-row">
+        {% call ui::csrf(ctx) %}
+        <div>
+          <strong>Автопродление</strong>
+          <p class="hint">{% if s.auto_renew %}Включено.{% else %}Выключено.{% endif %} В день окончания подписка продлится на месяц{% if !renew_price.is_empty() %} за {{ renew_price }}{% endif %}, если на балансе хватит средств.</p>
+        </div>
+        {% if s.auto_renew %}
+        <input type="hidden" name="on" value="0">
+        <button class="switch is-on" type="submit" aria-pressed="true" aria-label="Выключить автопродление"><span></span></button>
+        {% else %}
+        <input type="hidden" name="on" value="1">
+        <button class="switch" type="submit" aria-pressed="false" aria-label="Включить автопродление"><span></span></button>
+        {% endif %}
+      </form>
+    </section>
+    {% endif %}
+    {% if !trial_available %}
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("info") %}Как считается цена</h2></div>
+      <ul class="rules">
+        <li><strong>Продление</strong> того же тарифа добавляет месяцы к текущей дате окончания.</li>
+        <li><strong>Повышение</strong> до тарифа с большим числом устройств — сразу, срок не меняется, доплата только за оставшиеся дни.</li>
+        <li><strong>Более дешёвый тариф</strong> можно выбрать после окончания текущей подписки.</li>
+        <li>Перед каждой оплатой мы покажем точную сумму и баланс после списания.</li>
+      </ul>
+    </section>
+    {% endif %}
+    {% if trial_available %}
+    <section class="card card-glow">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("sparkles") %}Пробный период</h2>{% call ui::badge("Бесплатно", "ok") %}</div>
+      <p>{{ trial_days }} на тарифе «Стандарт» — чтобы проверить подключение на своих устройствах. Один раз на аккаунт, без оплаты.</p>
+      <form method="post" action="/cabinet/plans/trial">
+        {% call ui::csrf(ctx) %}
+        <button class="btn btn-primary" type="submit">Начать пробный период</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+
+  <h2 class="section-title">Тарифы</h2>
+  <div class="grid grid-plans">
+    {% for card in cards %}
+    <article class="plan card{% if card.is_current() %} plan-current{% else if card.plan.featured %} plan-featured{% endif %}">
+      {% if card.is_current() %}<span class="plan-ribbon">Ваш тариф</span>{% else if card.is_upgrade() %}<span class="plan-ribbon ribbon-secondary">Можно улучшить</span>{% endif %}
+      <header class="plan-head">
+        <h3>{{ card.plan.name }}</h3>
+        <p class="plan-devices">{% call icons::icon("devices") %}{{ card.plan.devices_label }}</p>
+      </header>
+      <p class="plan-from">{{ card.plan.from_price }}</p>
+      {% if card.is_upgrade() %}
+      <ul class="price-list">
+        {% for o in card.plan.prices %}<li><span class="price-term">{{ o.label }}</span><span class="price-value">{{ o.price }}</span></li>{% endfor %}
+      </ul>
+      <p class="hint">Тариф сменится сразу, срок останется прежним. Доплата — разница в цене только за оставшиеся дни; точную сумму покажем перед оплатой.</p>
+      <a class="btn btn-secondary btn-block" href="/cabinet/plans?upgrade={{ card.plan.id }}#confirm">{% call icons::icon("sparkles") %}Улучшить до «{{ card.plan.name }}»</a>
+      {% else if card.is_lower() %}
+      <ul class="price-list">
+        {% for o in card.plan.prices %}<li><span class="price-term">{{ o.label }}</span><span class="price-value">{{ o.price }}</span></li>{% endfor %}
+      </ul>
+      <p class="hint">Перейти на этот тариф можно после окончания текущей подписки.</p>
+      {% else %}
+      <ul class="price-list price-list-actions">
+        {% for o in card.plan.prices %}
+        <li>
+          <a href="/cabinet/plans?plan={{ card.plan.id }}&amp;months={{ o.months }}#confirm">
+            <span class="price-term">{% if card.is_current() %}+ {% endif %}{{ o.label }}</span>
+            {% if !o.saving.is_empty() %}<span class="badge badge-ok">{{ o.saving }}</span>{% endif %}
+            <span class="price-value">{{ o.price }}</span>
+            <span class="price-go">{% call icons::icon("arrow") %}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="hint">{% if card.is_current() %}Продление добавит срок к текущей дате окончания.{% else %}Подписка начнётся сразу после оплаты.{% endif %}</p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

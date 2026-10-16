@@ -1,0 +1,40 @@
+{#- Shared components (cabinet and admin). Usage:
+    {% import "partials/ui.html" as ui %}
+    {% call ui::csrf(ctx) %}                       hidden CSRF field of the session
+    {% call ui::kpi("Баланс", value, "sub text", "primary") %}   KPI tile; tone: "" | primary | secondary | warn | danger
+    {% call ui::badge("Активна", "ok") %}            tone: ok | warn | danger | info | muted
+    {% call ui::empty("devices", "Нет устройств", "Добавьте первое устройство.") %}
+    {% call ui::page_head("Заголовок", "Подзаголовок") %}
+  Plain CSS components (see static/css/nyqorix.css): .card, .table, .btn-*, .field, .flash-*, .grid-*. -#}
+{% import "partials/icons.html" as icons %}
+
+{% macro csrf(ctx) -%}
+<input type="hidden" name="csrf" value="{{ ctx.csrf() }}">
+{%- endmacro %}
+
+{% macro kpi(label, value, sub, tone) -%}
+<div class="kpi kpi-{{ tone }}">
+  <div class="kpi-label">{{ label }}</div>
+  <div class="kpi-value">{{ value }}</div>
+  {% if !sub.is_empty() %}<div class="kpi-sub">{{ sub }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro badge(text, tone) -%}
+<span class="badge badge-{{ tone }}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro empty(icon_name, title, text) -%}
+<div class="empty">
+  <div class="empty-icon">{% call icons::icon(icon_name) %}</div>
+  <p class="empty-title">{{ title }}</p>
+  <p class="empty-text">{{ text }}</p>
+</div>
+{%- endmacro %}
+
+{% macro page_head(title, sub) -%}
+<div class="page-head">
+  <h1>{{ title }}</h1>
+  {% if !sub.is_empty() %}<p class="page-sub">{{ sub }}</p>{% endif %}
+</div>
+{%- endmacro %}
