@@ -19,6 +19,11 @@
 //! admin pages get the same security headers and limits; the APK upload
 //! route raises the body limit for itself only.
 
+// Handlers and extractors return `Result<_, Response>`: the error is the
+// ready page (403, redirect, error page) that axum sends as is. Boxing it
+// would only add an allocation on the error path (clippy >= 1.99 flags it).
+#![allow(clippy::result_large_err)]
+
 mod app;
 mod audit;
 mod bot;
