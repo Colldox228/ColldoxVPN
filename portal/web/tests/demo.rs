@@ -264,9 +264,9 @@ async fn seed_admin(t: &TestApp) {
         .upsert_tg_user(
             &TgUser {
                 id: nyqorix_portal_core::testing::OWNER_TG_ID,
-                username: Some("arslan_nyqorix".into()),
-                first_name: "Арслан".into(),
-                last_name: Some("Буранбаев".into()),
+                username: Some("nyqorix_owner".into()),
+                first_name: "Алексей".into(),
+                last_name: Some("Орлов".into()),
             },
             None,
         )
