@@ -90,6 +90,8 @@ jobs:
           draft: true
           files: dist/*
           body: |
-            Server: `nyqorix-<version>-x86_64.tar.gz` (+ `.sha256`). Install: docs/BEGINNER_GUIDE.md.
+            Server: `nyqorix-<version>-x86_64.tar.gz` (+ `.sha256`): VPN node, control plane, nyqctl,
+            Linux client and the Nyqorix portal (`nyqorix-portal`: Telegram bot, website, cabinet, admin panel —
+            `install.sh --portal`, docs/OPERATIONS.md). Install: docs/BEGINNER_GUIDE.md.
             Android: `nyqorix*.apk`. NQX is experimental; WireGuard is the default transport.
             No independent security audit has been performed.

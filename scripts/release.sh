@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds a server release archive:
 #   dist/nyqorix-<version>-<arch>.tar.gz (+ .sha256)
-# containing static (musl) binaries that run on any Ubuntu LTS / Linux,
-# the deploy scripts and the operator documentation.
+# containing static (musl) binaries that run on any Ubuntu LTS / Linux
+# (VPN node, control plane, nyqctl, Linux client, the Nyqorix portal), the
+# deploy scripts and the operator documentation.
 # Usage: scripts/release.sh [--target x86_64-unknown-linux-musl|aarch64-unknown-linux-musl]
 # Needs: rustup target add <target>; musl-tools (x86_64) or a cross linker (aarch64).
 set -euo pipefail
@@ -18,10 +19,10 @@ VERSION="$VER+g$REV"
 NAME="nyqorix-$VERSION-$ARCH"
 
 cargo build --release --locked --target "$TARGET" \
-  -p nyqorix-node -p nyqorix-control -p nyqorix-client
+  -p nyqorix-node -p nyqorix-control -p nyqorix-client -p nyqorix-portal
 OUT="$ROOT/dist/$NAME"
 rm -rf "$OUT" && mkdir -p "$OUT/bin" "$OUT/docs"
-for b in nyqorix-node nyqorix-control nyqctl nyqorix-client; do
+for b in nyqorix-node nyqorix-control nyqctl nyqorix-client nyqorix-portal; do
   install -m 0755 "target/$TARGET/release/$b" "$OUT/bin/$b"
 done
 cp -a deploy "$OUT/deploy"

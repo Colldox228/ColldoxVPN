@@ -34,7 +34,7 @@ confirm "Откатить?" || exit 1
 
 ln -sfn "$PREFIX/releases/$TARGET" "$PREFIX/current.new"
 mv -T "$PREFIX/current.new" "$PREFIX/current"
-for u in "$PREFIX/current/deploy/systemd/"*; do install -m 0644 "$u" "$UNIT_DIR/"; done
+install_units "$PREFIX/current"
 systemctl daemon-reload
 systemctl reset-failed nyqorix-control nyqorix-node 2>/dev/null || true
 systemctl restart nyqorix-control
@@ -50,4 +50,18 @@ if ! wait_http http://127.0.0.1:7800/healthz 20; then
 fi
 systemctl restart nyqorix-node
 wait_http "http://127.0.0.1:9810/health" 30 || die "узел не запустился: journalctl -u nyqorix-node -n 50"
+if portal_installed; then
+  if [ ! -x "$PREFIX/current/bin/nyqorix-portal" ]; then
+    systemctl stop "$PORTAL_UNIT" 2>/dev/null || true
+    warn "в версии $TARGET нет портала — служба $PORTAL_UNIT остановлена (вернуть: sudo $0 $CUR)"
+  elif ! restart_portal; then
+    jl=$(journalctl -u "$PORTAL_UNIT" -n 20 --no-pager 2>/dev/null || true)
+    if grep -q "newer than this" <<<"$jl"; then
+      warn "база портала уже обновлена новой версией, старая версия не может её открыть."
+      BK=$(cat "$CUR_DIR/.pre-update-backup" 2>/dev/null || true)
+      [ -n "$BK" ] && info "  Восстановите копию, сделанную перед обновлением: sudo $PREFIX/current/deploy/restore.sh $BK"
+    fi
+    die "портал не запустился: journalctl -u $PORTAL_UNIT -n 50"
+  fi
+fi
 ok "работает версия $TARGET"

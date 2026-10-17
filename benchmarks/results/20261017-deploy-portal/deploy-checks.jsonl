@@ -1,0 +1,59 @@
+{"ts":1792214564.251672,"check":"dry-run prints a plan","status":"PASS","detail":""}
+{"ts":1792214564.331472,"check":"dry-run changes nothing","status":"PASS","detail":""}
+{"ts":1792214564.725708,"check":"dry-run with --portal --domain plans Caddy and webhook, changes nothing","status":"PASS","detail":""}
+{"ts":1792214574.805841,"check":"install completes","status":"PASS","detail":""}
+{"ts":1792214574.881286,"check":"control plane service active","status":"PASS","detail":""}
+{"ts":1792214574.958611,"check":"node service active","status":"PASS","detail":""}
+{"ts":1792214575.039718,"check":"node runs as unprivileged user","status":"PASS","detail":""}
+{"ts":1792214575.12162,"check":"admin API bound to loopback only","status":"PASS","detail":""}
+{"ts":1792214575.205061,"check":"secrets are mode 0600","status":"PASS","detail":""}
+{"ts":1792214575.286904,"check":"nftables table installed","status":"PASS","detail":""}
+{"ts":1792214575.361969,"check":"first backup created","status":"PASS","detail":""}
+{"ts":1792214575.444078,"check":"node unit hardening (systemd exposure 2.4)","status":"PASS","detail":""}
+{"ts":1792214583.952141,"check":"nqx-quic handshake with installed node","status":"PASS","detail":""}
+{"ts":1792214583.963129,"check":"nqx-tls handshake with installed node","status":"PASS","detail":""}
+{"ts":1792214584.043001,"check":"tunnel data path through NAT (ping)","status":"PASS","detail":""}
+{"ts":1792214584.717831,"check":"session listed by nyqctl","status":"PASS","detail":""}
+{"ts":1792214584.848161,"check":"client restored routes","status":"PASS","detail":""}
+{"ts":1792214586.653649,"check":"re-install completes","status":"PASS","detail":""}
+{"ts":1792214586.734175,"check":"re-install keeps configuration, tokens and keys","status":"PASS","detail":""}
+{"ts":1792214589.666863,"check":"portal install (--portal, no domain) completes","status":"PASS","detail":""}
+{"ts":1792214589.749317,"check":"portal service active","status":"PASS","detail":""}
+{"ts":1792214589.831428,"check":"portal runs as its own unprivileged user","status":"PASS","detail":""}
+{"ts":1792214589.922387,"check":"portal /healthz on 127.0.0.1:8090","status":"PASS","detail":""}
+{"ts":1792214589.999717,"check":"portal bound to loopback only, nothing exposed (no 80/443)","status":"PASS","detail":""}
+{"ts":1792214590.087832,"check":"landing page served","status":"PASS","detail":""}
+{"ts":1792214590.163712,"check":"portal secrets 0600, owned by nyqorix-portal","status":"PASS","detail":""}
+{"ts":1792214590.249894,"check":"control plane token: same value in two 0600 files, one per service user","status":"PASS","detail":""}
+{"ts":1792214590.325742,"check":"portal sees only its own files in /etc/nyqorix","status":"PASS","detail":""}
+{"ts":1792214590.410766,"check":"portal unit hardening (systemd exposure 1.1)","status":"PASS","detail":""}
+{"ts":1792214590.577788,"check":"bot answers /start over long polling","status":"PASS","detail":""}
+{"ts":1792214590.918332,"check":"owner signs in to the admin panel with a one-time link from the CLI","status":"PASS","detail":""}
+{"ts":1792214590.997049,"check":"admin panel lists the server through the control plane (portal token)","status":"PASS","detail":""}
+{"ts":1792214591.087378,"check":"no admin link for a non-owner","status":"PASS","detail":""}
+{"ts":1792214591.481604,"check":"non-owner: cabinet works, admin panel answers 403","status":"PASS","detail":""}
+{"ts":1792214594.095869,"check":"portal re-install completes","status":"PASS","detail":""}
+{"ts":1792214594.166553,"check":"portal re-install keeps its configuration and secrets","status":"PASS","detail":""}
+{"ts":1792214595.593272,"check":"token rotation rewrites both files","status":"PASS","detail":""}
+{"ts":1792214595.68193,"check":"portal reaches the control plane after rotation","status":"PASS","detail":""}
+{"ts":1792214595.842691,"check":"healthcheck covers the portal","status":"PASS","detail":""}
+{"ts":1792214596.426367,"check":"backup holds portal.db and the portal's settings","status":"PASS","detail":""}
+{"ts":1792214596.785754,"check":"device revoked before restore","status":"PASS","detail":""}
+{"ts":1792214599.078644,"check":"restore brings the device back","status":"PASS","detail":""}
+{"ts":1792214599.158824,"check":"services healthy after restore","status":"PASS","detail":""}
+{"ts":1792214599.259378,"check":"restore brings back the portal database","status":"PASS","detail":""}
+{"ts":1792214607.54698,"check":"update switches version","status":"PASS","detail":""}
+{"ts":1792214607.633796,"check":"portal restarted on the new release","status":"PASS","detail":""}
+{"ts":1792214642.138613,"check":"failed update rolls back automatically","status":"PASS","detail":""}
+{"ts":1792214644.147065,"check":"manual rollback returns to the installed release","status":"PASS","detail":""}
+{"ts":1792214644.254078,"check":"portal healthy after failed update and rollback","status":"PASS","detail":""}
+{"ts":1792214654.29006,"check":"portal with --domain (Caddy) completes","status":"PASS","detail":""}
+{"ts":1792214654.369964,"check":"Caddy fronts the site: HTTP redirects to https://<domain>","status":"PASS","detail":""}
+{"ts":1792214654.458857,"check":"bot switched to webhook","status":"PASS","detail":""}
+{"ts":1792214654.544122,"check":"portal in webhook mode, still on loopback only","status":"PASS","detail":""}
+{"ts":1792214655.284383,"check":"uninstall removes services and firewall table","status":"PASS","detail":""}
+{"ts":1792214655.369977,"check":"uninstall keeps keys and database","status":"PASS","detail":""}
+{"ts":1792214655.462923,"check":"uninstall removes the portal service, keeps its data","status":"PASS","detail":""}
+{"ts":1792214655.52884,"check":"uninstall gives Caddy back the Caddyfile it had","status":"PASS","detail":""}
+{"ts":1792214655.90451,"check":"purge removes everything","status":"PASS","detail":""}
+{"ts":1792214655.97389,"check":"purge removes the portal user and data","status":"PASS","detail":""}

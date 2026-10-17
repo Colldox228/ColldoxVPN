@@ -20,7 +20,7 @@
 | Общие тест-векторы Rust ↔ Kotlin | `cargo run -p nyqorix-common --example gen_profile_vectors -- tests/vectors/profile` (пересоздать), `cd android/core && ../gradlew test` | локально, CI |
 | Fuzzing парсеров NQX | `cargo +nightly fuzz run --fuzz-dir protocol/fuzz control_message` (также `stream_records`, `ip_packet`) | локально (262 млн запусков), CI (60 с на цель) |
 | Зависимости | `cargo deny check` | локально, CI |
-| Скрипты развёртывания | `shellcheck -x deploy/*.sh scripts/*.sh tests/**/*.sh`, `systemd-analyze verify deploy/systemd/*` | локально, CI |
+| Скрипты развёртывания | `shellcheck -x deploy/*.sh scripts/*.sh tests/**/*.sh benchmarks/run.sh`, `systemd-analyze verify deploy/systemd/*` | локально, CI |
 | Лабораторные сценарии | `sudo tests/lab/scenarios.sh [сценарий…]` | Linux с root: локально, CI |
 | Установка на «чистый сервер» | `sudo tests/deploy/run.sh` | Linux с Docker: локально, CI |
 | Бенчмарки NQX против WireGuard | `sudo benchmarks/run.sh` (≈ 20 мин; `QUICK=1` — быстрее) | Linux с root, на незагруженной машине |
@@ -43,7 +43,7 @@ iperf3, dnsmasq, nftables, jq. Результаты пишутся в
 
 | № | Сценарий | Как проверяется | Результат |
 |---|---|---|---|
-| 1 | Установка сервера на чистый VPS | `tests/deploy/run.sh`: контейнер Ubuntu 24.04 с systemd как PID 1. dry-run ничего не меняет, установка, службы без root, админ-API только на loopback, права 0600 на секреты, nftables, первая копия, оценка защищённости systemd | ⚠️ 27/27 в контейнере; **на реальном VPS не запускалось** (нет доступа) |
+| 1 | Установка сервера на чистый VPS | `tests/deploy/run.sh`: контейнер Ubuntu 24.04 с systemd как PID 1. dry-run ничего не меняет, установка, службы без root, админ-API только на loopback, права 0600 на секреты, nftables, первая копия, оценка защищённости systemd. Портал (`install.sh --portal`): mock Bot API в контейнере, служба от `nyqorix-portal` видит из `/etc/nyqorix` только свои файлы, оценка юнита 1.1, `/healthz` и сайт только на 127.0.0.1, бот отвечает, вход владельца по ссылке из `login-link --admin`, не-владельцу — 403, две копии токена и их смена, копия и восстановление `portal.db`, обновление/откат, `--domain` с Caddy (редирект на HTTPS, webhook), удаление | ⚠️ 59/59 в контейнере (27 — сервер, 32 — портал); **на реальном VPS не запускалось** (нет доступа) |
 | 2 | Первое подключение Android-клиента | Linux-клиент: лаб. S2 (WireGuard, NQX/QUIC, NQX/TLS: рукопожатие и ping). Android: сборка APK в CI; нативная библиотека NQX проверена на ПК (`clients/android-native/tests/bridge.rs`: полная сессия через socketpair вместо TUN) | ⚠️ Linux ✅; **Android на устройстве не запускался** |
 | 3 | Передача данных через туннель | лаб. S3: iperf3 через каждый транспорт; тест развёртывания: ping через NAT установленного сервера | ✅ |
 | 4 | DNS и IPv4/IPv6 | лаб. S4: DNS-запрос через туннель, сервер выдал нужный резолвер, запрос пришёл с NAT-адреса сервера, без туннеля маршрута к резолверу нет; ping по IPv6 через туннель | ✅ DNS/IPv4 (локально и CI); ✅ IPv6 — в CI (локальное ядро без IPv6); ⛔ IPv6 в реальной сети оператора не проверялся |
@@ -106,6 +106,8 @@ iperf3, dnsmasq, nftables, jq. Результаты пишутся в
 ([20261012-0353-scenarios](benchmarks/results/20261012-0353-scenarios/checks.jsonl)):
 58/0/1 (без S20). Тест развёртывания:
 [20261012-0445-deploy](benchmarks/results/20261012-0445-deploy/deploy-checks.jsonl) — 27/27.
+С порталом:
+[20261017-deploy-portal](benchmarks/results/20261017-deploy-portal/deploy-checks.jsonl) — 59/59.
 
 ## 3. Что проверяют модульные тесты (кратко)
 

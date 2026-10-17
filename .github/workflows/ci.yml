@@ -28,8 +28,10 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      # --all-features also lints and tests the portal's test doubles
+      # (nyqorix-portal-core feature "testing").
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
       - name: Shared test vectors are up to date
         run: |
           cargo run -q --locked -p nyqorix-common --example gen_profile_vectors -- tests/vectors/profile
@@ -97,7 +99,7 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    name: Deployment scripts (shellcheck, install/update/rollback/backup on systemd)
+    name: Deployment scripts (shellcheck, install/update/rollback/backup on systemd, portal)
     runs-on: ubuntu-24.04
     needs: rust
     steps:
@@ -107,19 +109,22 @@ jobs:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
       - name: shellcheck
-        run: shellcheck -x -S warning deploy/*.sh scripts/*.sh tests/deploy/run.sh tests/lab/*.sh
+        run: shellcheck -x -S warning deploy/*.sh scripts/*.sh tests/deploy/run.sh tests/lab/*.sh benchmarks/run.sh
       - name: systemd units
         run: |
           sudo mkdir -p /opt/nyqorix/current/bin /opt/nyqorix/current/deploy
-          for b in nyqorix-node nyqorix-control; do sudo ln -sf /bin/true /opt/nyqorix/current/bin/$b; done
+          for b in nyqorix-node nyqorix-control nyqorix-portal; do sudo ln -sf /bin/true /opt/nyqorix/current/bin/$b; done
           for s in backup.sh healthcheck.sh; do sudo ln -sf /bin/true /opt/nyqorix/current/deploy/$s; done
           getent passwd nyqorix || sudo useradd --system nyqorix
+          getent passwd nyqorix-portal || sudo useradd --system nyqorix-portal
           systemd-analyze verify deploy/systemd/*.service deploy/systemd/*.timer
       - name: Static release
         run: |
           sudo apt-get install -y --no-install-recommends musl-tools
           scripts/release.sh
           cargo build --release --locked -p nyqorix-client
+          # Bot API stand-in for the portal phase (runs inside the test container).
+          cargo build --release --locked --target x86_64-unknown-linux-musl -p nyqorix-portal --example mock_telegram
       - name: End-to-end deployment test
         run: sudo -E env "PATH=$PATH" tests/deploy/run.sh "$(ls dist/*.tar.gz | head -1)"
       - uses: actions/upload-artifact@v4

@@ -1726,10 +1726,21 @@ name = "nyqorix-portal"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
+ "bytes",
+ "clap",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "nyqorix-common",
+ "nyqorix-control",
  "nyqorix-portal-bot",
  "nyqorix-portal-core",
  "nyqorix-portal-web",
+ "serde_json",
+ "tempfile",
  "tokio",
+ "toml",
  "tracing",
 ]
 

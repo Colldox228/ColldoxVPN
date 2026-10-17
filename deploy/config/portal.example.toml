@@ -1,0 +1,61 @@
+# Nyqorix portal (Telegram bot, website, personal cabinet, admin panel) —
+# /etc/nyqorix/portal.toml. docs/PORTAL_DESIGN.md §4.
+# install.sh --portal fills in public_url, telegram.mode, telegram.api_base
+# and telegram.owners once; later runs keep your edits (only --domain,
+# --bot-api-url, --cryptobot-token-file and --owner change their keys). Check:
+#   sudo nyqorix-portal check-config
+# No secrets here: tokens live in /etc/nyqorix/portal/*.token (mode 0600,
+# owner nyqorix-portal).
+
+# Loopback only. With a domain, Caddy (443) proxies to this address.
+listen = "127.0.0.1:8090"
+# Public address of the site (https://vpn.example.com, no path). Empty — the
+# site is local only (open it through `ssh -L 8090:127.0.0.1:8090`), the bot
+# uses long polling and hides the «Личный кабинет» button.
+public_url = "@PUBLIC_URL@"
+database = "/var/lib/nyqorix-portal/portal.db"
+# Uploaded APK files live in data_dir/downloads.
+data_dir = "/var/lib/nyqorix-portal"
+# Client address from X-Forwarded-For, only for connections from 127.0.0.1
+# (Caddy on this server).
+trust_proxy = true
+currency = "RUB"
+
+[control]
+# Admin API of nyqorix-control on this server, with the separate «portal»
+# token. The same token is in /etc/nyqorix/portal.token (owner nyqorix, read
+# by the control plane); rotate both with deploy/portal-token.sh.
+url = "http://127.0.0.1:7800"
+token_file = "/etc/nyqorix/portal/control.token"
+
+[telegram]
+# Bot token from @BotFather.
+token_file = "/etc/nyqorix/portal/bot.token"
+# polling — works without a domain; webhook — Telegram posts updates to
+# public_url/tg/webhook (needs an https public_url).
+mode = "@BOT_MODE@"
+webhook_secret_file = "/etc/nyqorix/portal/webhook.secret"
+# Telegram Bot API (or your own Bot API server).
+api_base = "@BOT_API@"
+# Telegram user ids with full rights in the admin panel. Add one with:
+#   sudo nyqorix-portal add-owner <tg_id>
+owners = [@OWNERS@]
+# Bot username (without @) if getMe is unreachable at start; normally the
+# name comes from Telegram.
+# username = "Nyqorix_vpn_bot"
+
+[payments.stars]
+# Telegram Stars (XTR), the payment method Telegram requires for digital
+# goods in bots.
+enabled = true
+
+[payments.cryptobot]
+# CryptoBot (@CryptoBot, Crypto Pay API). install.sh --cryptobot-token-file
+# turns it on. Webhook URL to set in @CryptoBot → Crypto Pay → My Apps:
+#   <public_url>/pay/cryptobot
+# Without a public site the portal polls the invoices once a minute.
+enabled = false
+token_file = "/etc/nyqorix/portal/cryptobot.token"
+# Testnet: https://testnet-pay.crypt.bot/api
+api_base = "https://pay.crypt.bot/api"
+assets = ["USDT", "TON"]

@@ -7,14 +7,39 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+name = "nyqorix_portal"
+path = "src/lib.rs"
+
 [[bin]]
 name = "nyqorix-portal"
 path = "src/main.rs"
+
+# A Bot API imitation for the deployment test (tests/deploy/run.sh); built
+# only on request (`cargo build --example mock_telegram`), never released.
+[[example]]
+name = "mock_telegram"
+path = "examples/mock_telegram.rs"
 
 [dependencies]
 nyqorix-portal-core.workspace = true
 nyqorix-portal-bot = { path = "../bot" }
 nyqorix-portal-web = { path = "../web" }
+nyqorix-common.workspace = true
 tokio.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
+clap.workspace = true
+axum.workspace = true
+
+[dev-dependencies]
+nyqorix-portal-core = { workspace = true, features = ["testing"] }
+# End-to-end test against the real control plane, in-process.
+nyqorix-control.workspace = true
+toml.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+bytes.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true

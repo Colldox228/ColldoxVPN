@@ -26,8 +26,12 @@ pub struct Config {
     /// and website), e.g.:
     ///
     /// ```toml
-    /// portal_token_file = "/etc/nyqorix/portal/control.token"
+    /// portal_token_file = "/etc/nyqorix/portal.token"
     /// ```
+    ///
+    /// (The portal runs as another user and reads the same token from its
+    /// own 0600 copy; `deploy/install.sh --portal` writes both files and
+    /// `deploy/portal-token.sh` rotates them together.)
     ///
     /// `nyqorix-control init` creates the file if it is missing (256-bit
     /// random token, mode 0600, like `admin_token_file`). The API accepts it

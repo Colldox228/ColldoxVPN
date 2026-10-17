@@ -12,7 +12,25 @@ SVC_USER="${NYQORIX_USER:-nyqorix}"
 UNIT_DIR="${NYQORIX_UNIT_DIR:-/etc/systemd/system}"
 SYSCTL_FILE="${NYQORIX_SYSCTL_FILE:-/etc/sysctl.d/90-nyqorix.conf}"
 MODULES_FILE="${NYQORIX_MODULES_FILE:-/etc/modules-load.d/nyqorix.conf}"
-BINARIES=(nyqorix-node nyqorix-control nyqctl nyqorix-client)
+BINARIES=(nyqorix-node nyqorix-control nyqctl nyqorix-client nyqorix-portal)
+# Units of the VPN server itself; the portal's unit is added when the portal
+# is set up (install.sh --portal), see portal_installed.
+CORE_UNITS=(nyqorix-control.service nyqorix-node.service nyqorix-backup.service nyqorix-backup.timer nyqorix-healthcheck.service nyqorix-healthcheck.timer)
+
+# Nyqorix portal (Telegram bot + website), docs/PORTAL_DESIGN.md §11.
+PORTAL_USER="${NYQORIX_PORTAL_USER:-nyqorix-portal}"
+PORTAL_STATE="${NYQORIX_PORTAL_STATE:-/var/lib/nyqorix-portal}"
+PORTAL_CONF="$ETC/portal.toml"
+PORTAL_ETC="$ETC/portal"
+PORTAL_UNIT=nyqorix-portal.service
+# The control plane's «portal» API token. The control plane (user $SVC_USER)
+# and the portal (user $PORTAL_USER) both refuse token files that anyone else
+# can read, so the same token lives in two 0600 files, one per service user:
+#   $ETC/portal.token          (owner $SVC_USER, portal_token_file in control.toml)
+#   $PORTAL_ETC/control.token  (owner $PORTAL_USER, control.token_file in portal.toml)
+# deploy/portal-token.sh rotates or re-syncs both.
+CONTROL_PORTAL_TOKEN="$ETC/portal.token"
+PORTAL_CONTROL_TOKEN="$PORTAL_ETC/control.token"
 
 ASSUME_YES=${ASSUME_YES:-0}
 DRY_RUN=${DRY_RUN:-0}
@@ -85,6 +103,41 @@ wait_http() {
     sleep 0.5
   done
   return 1
+}
+
+# The portal is set up on this server (install.sh --portal created its
+# configuration; uninstall without --purge keeps it, a re-install reuses it).
+portal_installed() { [ -f "$PORTAL_CONF" ]; }
+
+# Base URL of the portal's local listener (listen in portal.toml).
+portal_local_url() {
+  local l
+  l=$(sed -n 's/^listen *= *"\(.*\)"/\1/p' "$PORTAL_CONF" 2>/dev/null | head -1 || true)
+  l=${l:-127.0.0.1:8090}
+  case "$l" in
+    0.0.0.0:*) l="127.0.0.1:${l#0.0.0.0:}" ;;
+    "[::]:"*) l="[::1]:${l#\[::\]:}" ;;
+  esac
+  printf 'http://%s' "$l"
+}
+
+# (Re)installs the unit files of the services in use from a release
+# directory: the server's own units, and the portal's if it is set up.
+install_units() {
+  local dir=$1 u
+  for u in "${CORE_UNITS[@]}"; do install -m 0644 "$dir/deploy/systemd/$u" "$UNIT_DIR/$u"; done
+  if portal_installed && [ -f "$dir/deploy/systemd/$PORTAL_UNIT" ]; then
+    install -m 0644 "$dir/deploy/systemd/$PORTAL_UNIT" "$UNIT_DIR/$PORTAL_UNIT"
+  fi
+}
+
+# Restarts the portal (if set up) and waits for /healthz. 1 if it does not
+# come up in time.
+restart_portal() {
+  portal_installed && [ -f "$UNIT_DIR/$PORTAL_UNIT" ] || return 0
+  systemctl reset-failed "$PORTAL_UNIT" 2>/dev/null || true
+  systemctl restart "$PORTAL_UNIT" || return 1
+  wait_http "$(portal_local_url)/healthz" 40
 }
 
 # Node health JSON (fields: ok, warnings, ...). Empty on failure.

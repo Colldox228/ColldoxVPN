@@ -40,6 +40,11 @@ OLD=$(current_version)
 step "Проверка новой версии $NEW"
 "$src/bin/nyqorix-node" --version >/dev/null || die "новые бинарники не запускаются на этой машине"
 "$src/bin/nyqorix-node" --config "$ETC/node.toml" check-config || die "новая версия не принимает текущий $ETC/node.toml — обновление отменено, ничего не изменено"
+if portal_installed; then
+  [ -x "$src/bin/nyqorix-portal" ] || die "в новой версии нет nyqorix-portal, а портал установлен — обновление отменено, ничего не изменено"
+  "$src/bin/nyqorix-portal" --config "$PORTAL_CONF" check-config >/dev/null ||
+    die "новая версия не принимает текущий $PORTAL_CONF — обновление отменено, ничего не изменено"
+fi
 ok "конфигурация совместима"
 
 info "  Обновление $OLD → $NEW. Службы перезапустятся (WireGuard-клиенты переподключатся за секунды, NQX — автоматически)."
@@ -60,7 +65,7 @@ echo "$OLD" >"$DEST/.previous"
 switch_to() {
   ln -sfn "$PREFIX/releases/$1" "$PREFIX/current.new"
   mv -T "$PREFIX/current.new" "$PREFIX/current"
-  for u in "$PREFIX/current/deploy/systemd/"*; do install -m 0644 "$u" "$UNIT_DIR/"; done
+  install_units "$PREFIX/current"
   systemctl daemon-reload
   # A crashing release trips systemd's restart rate limit; clear it so the
   # (re)started version is not refused.
@@ -69,13 +74,14 @@ switch_to() {
   wait_http http://127.0.0.1:7800/healthz 20 || return 1
   systemctl restart nyqorix-node
   wait_http "http://127.0.0.1:9810/health" 30 || return 1
+  restart_portal || return 1
 }
 if switch_to "$NEW"; then
   touch "$DEST/.ok"
   ok "работает версия $NEW"
 else
   warn "новая версия не запустилась — возвращаю $OLD"
-  journalctl -u nyqorix-control -u nyqorix-node -n 30 --no-pager || true
+  journalctl -u nyqorix-control -u nyqorix-node -u "$PORTAL_UNIT" -n 30 --no-pager || true
   if switch_to "$OLD"; then
     die "обновление отменено, работает прежняя версия $OLD. Причина — в журнале выше."
   fi

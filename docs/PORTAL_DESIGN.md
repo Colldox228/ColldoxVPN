@@ -51,11 +51,13 @@ callback-данные ниже — **обязательные**: разные ч
 ## 2. Изменения в control plane / узле / протоколе (задача «C1»)
 
 1. **Второй токен API.** `control.toml`: `portal_token_file =
-   "/etc/nyqorix/portal/control.token"` (необязательный). Если задан, при
+   "/etc/nyqorix/portal.token"` (необязательный). Если задан, при
    `nyqorix-control init` создаётся (как admin.token, 256 бит, 0600), и
    middleware принимает его наравне с токеном администратора; в аудите
    актор `portal` (для админского — `admin`). Тот же механизм блокировки
-   подбора.
+   подбора. Портал читает тот же токен из своей копии
+   `/etc/nyqorix/portal/control.token` (см. §11: каждая служба принимает
+   только свой файл 0600).
 2. **Устройства: владелец и приостановка.**
    * Поля устройства: `owner: Option<String>` (метка владельца, например
      `tg:123456789`, ≤ 64 символа, `[A-Za-z0-9:_-]`), `suspended: bool`,
@@ -106,7 +108,7 @@ callback-данные ниже — **обязательные**: разные ч
 | `portal/core` | `nyqorix-portal-core` (lib) | конфигурация, БД и миграции, деньги, предметная область (§6–7), клиент control plane, платежи (Stars, CryptoBot), клиент Telegram Bot API и его типы, QR (PNG/SVG), планировщик (`tick`), модуль `testing` (за cargo-feature `testing`: `MockTelegram` — axum-сервер, имитирующий Bot API и записывающий вызовы; `FakeControlPlane`; фабрики тестовых данных) |
 | `portal/bot` | `nyqorix-portal-bot` (lib) | обработка апдейтов, экраны и клавиатуры §8, тексты, раннер polling, `fn webhook_router(state) -> axum::Router` для `POST /tg/webhook`, отправка outbox, рассылки, удаление сообщений с ключами |
 | `portal/web` | `nyqorix-portal-web` (lib) | `fn router(state) -> axum::Router`: middleware (заголовки, сессии, CSRF, лимиты), вход (виджет, ссылки), публичные страницы, личный кабинет, админка, SVG-графики, webhook CryptoBot, шаблоны askama (`portal/web/templates`), статика (`portal/web/static`, вшита в бинарник) |
-| `portal/server` | `nyqorix-portal` (bin `nyqorix-portal`) | CLI `run | init | check-config | add-owner <tg_id>`; сборка: HTTP-сервер (web router + bot webhook router), задачи бота и планировщика, корректное завершение |
+| `portal/server` | `nyqorix-portal` (bin `nyqorix-portal`) | CLI `run | init [--owner <tg_id>] | check-config | add-owner <tg_id> | login-link [--admin] <tg_id>` (последняя — одноразовая ссылка входа из консоли сервера); сборка: HTTP-сервер (web router + bot webhook router), задачи бота и планировщика (`scheduler::tick` каждые 30 с), корректное завершение по SIGTERM/SIGINT; `examples/mock_telegram.rs` — mock Bot API для теста развёртывания (в релиз не входит) |
 
 Модули `portal/core/src`: `config.rs`, `db.rs`, `money.rs`, `control.rs`
 (trait `ControlPlane` + `HttpControlPlane` + `FakeControlPlane` в
@@ -636,21 +638,79 @@ SVG, рисуются на сервере (`web/charts.rs`): линия/обла
 
 * Юнит `nyqorix-portal.service`: пользователь `nyqorix-portal`, без
   capabilities, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/nyqorix-portal`,
-  `ReadOnlyPaths=/etc/nyqorix/portal /etc/nyqorix/portal.toml`, фильтр
-  системных вызовов, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`.
+  фильтр системных вызовов, `RestrictAddressFamilies=AF_INET AF_INET6
+  AF_UNIX`, `PrivateUsers`, `PrivateIPC`, `ProtectProc=invisible`.
+  Вместо `ReadOnlyPaths=/etc/nyqorix/portal /etc/nyqorix/portal.toml` —
+  `TemporaryFileSystem=/etc/nyqorix:ro` + `BindReadOnlyPaths=/etc/nyqorix/portal.toml
+  /etc/nyqorix/portal`: внутри службы `/etc/nyqorix` — пустая tmpfs только
+  с файлами портала (токены control plane, ключи сервера, пароль копий для
+  портала не существуют), а права `/etc/nyqorix` (0750 root:nyqorix) не
+  нужно открывать пользователю портала. Оценка `systemd-analyze security`
+  ≤ 2.5 проверяется тестом развёртывания. `ExecStartPre=… check-config`,
+  `TimeoutStopSec=60` (у службы 15 с на часть при остановке).
+* **Токен портала для control plane — два файла.** И `nyqorix-control`
+  (пользователь `nyqorix`), и портал (`nyqorix-portal`) отказываются читать
+  файл с секретом, у которого есть права group/other, поэтому один файл
+  обеим службам не подходит. Один и тот же токен лежит в двух файлах 0600:
+  `/etc/nyqorix/portal.token` (владелец `nyqorix`, `portal_token_file` в
+  control.toml) и `/etc/nyqorix/portal/control.token` (владелец
+  `nyqorix-portal`, `control.token_file` в portal.toml). `install.sh --portal`
+  включает `portal_token_file` в control.toml, `nyqorix-control init`
+  создаёт первый файл, установщик копирует его во второй (источник —
+  копия control plane). `deploy/portal-token.sh check|sync|rotate`:
+  проверка (оба есть, совпадают, 0600, нужные владельцы), копирование,
+  смена токена в обоих файлах с перезапуском control plane и портала
+  (портал на время смены остановлен, чтобы не предъявить старый токен и
+  не попасть под блокировку подбора). `healthcheck.sh` сообщает о
+  расхождении.
 * `install.sh --portal --bot-token-file <файл> --owner <tg_id> [--domain
-  vpn.example.com]`:
+  vpn.example.com] [--cryptobot-token-file <файл>] [--bot-api-url URL]`
+  (`--owner` повторяемый; при повторном запуске токен бота и владелец
+  необязательны — берутся существующие):
   * без `--domain` — бот в режиме polling, сайт только на 127.0.0.1
     (админка через `ssh -L 8090:127.0.0.1:8090`); портов не открывает;
   * с `--domain` — после **отдельного подтверждения** ставит Caddy
     (пакет Ubuntu 24.04 `caddy`; на 22.04 — инструкция), пишет
-    `/etc/caddy/Caddyfile` (reverse_proxy на 127.0.0.1:8090, HSTS),
-    открывает 80/443 (в ufw — только с `--configure-firewall`), режим
-    бота webhook. Напоминает настроить домен бота в @BotFather
-    (`/setdomain`) для виджета входа.
-* Резервная копия включает `portal.db` (онлайн-копия SQLite) и
-  `/etc/nyqorix/portal*`; healthcheck проверяет `/healthz` портала.
-* Тест развёртывания проверяет установку с `--portal` (без домена).
+    `/etc/caddy/Caddyfile` (reverse_proxy на 127.0.0.1:8090,
+    `X-Forwarded-For {remote_host}`, HSTS, без access-лога — в адресах
+    одноразовые ссылки входа; прежний Caddyfile сохраняется в
+    `Caddyfile.before-nyqorix`, чужая конфигурация не меняется — тогда
+    пишется `/etc/caddy/nyqorix-portal.caddy` для `import`), открывает
+    80/443 (в ufw — только с `--configure-firewall`), режим бота webhook,
+    создаёт `webhook.secret`. Напоминает настроить домен бота в
+    @BotFather (`/setdomain`) для виджета входа;
+  * `--cryptobot-token-file` включает `payments.cryptobot`;
+  * `--bot-api-url` — свой сервер Bot API (по умолчанию
+    `https://api.telegram.org`); тест развёртывания направляет так портал
+    на mock Bot API;
+  * в существующем `portal.toml` параметры меняют только свои ключи;
+  * `nyqorix-portal init --owner …` (от root) создаёт базу (файл отдаётся
+    пользователю портала) и регистрирует владельцев;
+  * CLI для администратора: `nyqorix-portal login-link [--admin] <tg_id>`
+    — одноразовая ссылка входа (админская — только владельцам и админам),
+    `add-owner <tg_id>`, `check-config`.
+* Резервная копия включает `portal.db` (онлайн-копия SQLite от имени
+  `nyqorix-portal`, с проверкой целостности) и `/etc/nyqorix/portal*`;
+  загруженный APK — нет. `restore.sh` возвращает базу и права файлов
+  портала; healthcheck проверяет службу, `/healthz` портала, права
+  секретов и совпадение токенов; `update.sh`/`rollback.sh` проверяют
+  `portal.toml` новой версией и перезапускают портал (откат обновления,
+  если портал не поднялся); `uninstall.sh` удаляет службу (данные — только
+  с `--purge`) и возвращает прежний Caddyfile; `release.sh` собирает
+  `nyqorix-portal`.
+* Тест развёртывания проверяет установку с `--portal` (без домена) поверх
+  установленного сервера: mock Bot API (`portal/server/examples/mock_telegram.rs`,
+  статический бинарник) работает внутри контейнера, портал направлен на
+  него через `--bot-api-url` — сеть и настоящий бот не нужны. Проверки:
+  служба активна от `nyqorix-portal`, видит из `/etc/nyqorix` только свои
+  файлы, оценка безопасности юнита ≤ 2.5, `/healthz` и главная на
+  127.0.0.1:8090, наружу ничего не открыто, права секретов и две копии
+  токена, бот отвечает на `/start`, вход владельца в админку по ссылке из
+  `login-link --admin`, админка видит сервер через control plane,
+  не-владельцу админская ссылка не выдаётся, а его сессия получает 403,
+  повторная установка ничего не меняет, смена токена, healthcheck,
+  `portal.db` в резервной копии и восстановление, перезапуск на новой
+  версии при обновлении и после отката, удаление и `--purge`.
 
 ## 12. Тестирование (обязательно)
 

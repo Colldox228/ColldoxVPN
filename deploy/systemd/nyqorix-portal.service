@@ -1,0 +1,65 @@
+[Unit]
+Description=Nyqorix portal (Telegram bot, website, personal cabinet, admin panel)
+Documentation=file:///opt/nyqorix/current/docs/OPERATIONS.md
+After=network-online.target nyqorix-control.service
+Wants=network-online.target
+# The portal starts without the control plane too: purchases and payments
+# keep working, device actions wait until nyqorix-control answers.
+
+[Service]
+Type=simple
+User=nyqorix-portal
+Group=nyqorix-portal
+ExecStartPre=/opt/nyqorix/current/bin/nyqorix-portal --config /etc/nyqorix/portal.toml check-config
+ExecStart=/opt/nyqorix/current/bin/nyqorix-portal --config /etc/nyqorix/portal.toml run
+Restart=on-failure
+RestartSec=5
+# SIGTERM: the portal finishes in-flight requests, a Telegram call and a
+# scheduler pass (at most 15 s each), then exits.
+TimeoutStopSec=60
+# Logs go to the journal: journalctl -u nyqorix-portal
+Environment=RUST_LOG=info
+
+# --- least privilege: no capabilities, read-only system, own state dir ---
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+# Loopback (control plane, Caddy) and HTTPS to api.telegram.org /
+# pay.crypt.bot; no raw or netlink sockets.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+ReadWritePaths=/var/lib/nyqorix-portal
+# Of /etc/nyqorix the portal sees only its own files: the directory is an
+# empty read-only tmpfs inside the service, with portal.toml and portal/
+# (secrets, mode 0600) mounted read-only into it. The control plane's
+# tokens, the server keys and the backup passphrase do not exist for it.
+TemporaryFileSystem=/etc/nyqorix:ro
+BindReadOnlyPaths=/etc/nyqorix/portal.toml /etc/nyqorix/portal
+
+[Install]
+WantedBy=multi-user.target

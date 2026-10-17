@@ -1,0 +1,28 @@
+# Nyqorix portal behind Caddy — /etc/caddy/Caddyfile
+# Written by deploy/install.sh --portal --domain @DOMAIN@ (marker: nyqorix-portal).
+# Caddy gets and renews the TLS certificate (Let's Encrypt / ZeroSSL) by
+# itself: the domain must point to this server and ports 80 and 443 must be
+# reachable. Check: caddy validate --config /etc/caddy/Caddyfile
+# Apply changes: systemctl reload caddy
+
+@DOMAIN@ {
+	encode zstd gzip
+
+	header {
+		# Browsers keep using HTTPS for a year. The portal sets its own
+		# CSP, frame and referrer headers.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# The portal limits every route itself (forms 64 KiB, APK upload in
+	# the admin panel 200 MiB).
+	reverse_proxy 127.0.0.1:8090 {
+		# The real client address for the portal's rate limits; whatever
+		# the client sent in X-Forwarded-For is replaced, not trusted.
+		header_up X-Forwarded-For {remote_host}
+	}
+
+	# No access log: one-time sign-in links (/auth/link?t=…) must not end up
+	# in log files. The portal logs what it needs (without secrets).
+}

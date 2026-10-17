@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Nyqorix VPN health check: services, local endpoints, interfaces, firewall
-# table, forwarding, disk space, certificate-free key files.
+# table, forwarding, disk space, certificate-free key files; the portal
+# (service, /healthz, its secrets, the shared control plane token) if set up.
 #   sudo ./healthcheck.sh [--quiet] [--json]
 # Exit code 0 = healthy, 1 = problems found (also written to the journal by
 # nyqorix-healthcheck.timer).
@@ -46,7 +47,20 @@ if [ -f "$ETC/node.toml" ]; then
 fi
 [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = 1 ] && good "пересылка IPv4 включена" || bad "net.ipv4.ip_forward = 0: клиенты не выйдут в интернет"
 
-for f in "$ETC/admin.token" "$ETC/node.token" "$ETC"/keys/*; do
+if portal_installed; then
+  if systemctl is-active --quiet "$PORTAL_UNIT"; then good "служба $PORTAL_UNIT работает"; else bad "служба $PORTAL_UNIT не работает (journalctl -u $PORTAL_UNIT -n 50)"; fi
+  ph=$(curl -fsS --max-time 3 "$(portal_local_url)/healthz" 2>/dev/null)
+  if [[ "$ph" == *'"ok"'* ]]; then
+    good "портал отвечает ($(portal_local_url)/healthz)"
+  else
+    bad "портал не отвечает на $(portal_local_url)/healthz"
+  fi
+  if [ -f "$CONTROL_PORTAL_TOKEN" ] && [ -f "$PORTAL_CONTROL_TOKEN" ] && ! cmp -s "$CONTROL_PORTAL_TOKEN" "$PORTAL_CONTROL_TOKEN"; then
+    bad "токены портала в $CONTROL_PORTAL_TOKEN и $PORTAL_CONTROL_TOKEN различаются: sudo $DEPLOY_DIR/portal-token.sh sync"
+  fi
+fi
+
+for f in "$ETC/admin.token" "$ETC/node.token" "$ETC"/keys/* "$CONTROL_PORTAL_TOKEN" "$PORTAL_ETC"/*; do
   [ -e "$f" ] || continue
   m=$(stat -c %a "$f")
   [ "${m: -2}" = 00 ] || bad "файл с секретом $f доступен другим пользователям (права $m): chmod 600 $f"

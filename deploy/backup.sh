@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Encrypted backup of everything needed to rebuild the server:
 # device database (consistent SQLite online backup), configuration, server
-# keys and tokens, node state cache.
+# keys and tokens, node state cache; with the portal also portal.db (online
+# backup) and /etc/nyqorix/portal* (the uploaded APK is not included).
 #   sudo ./backup.sh [--quiet] [--out DIR]
 # Encryption (always on): with GPG_RECIPIENT in /etc/nyqorix/backup.conf the
 # archive is encrypted to that public key (private key stays off the server);
@@ -43,6 +44,21 @@ if [ -f "$db" ]; then
   runuser -u "$SVC_USER" -- sqlite3 "$work/nyqorix/control.db" "PRAGMA integrity_check;" | grep -qx ok ||
     die "проверка целостности копии базы не прошла"
 fi
+pdb=""
+if portal_installed; then
+  pdb=$(sed -n 's/^database *= *"\(.*\)"/\1/p' "$PORTAL_CONF" 2>/dev/null | head -1)
+  pdb=${pdb:-$PORTAL_STATE/portal.db}
+  if [ -f "$pdb" ] && id -u "$PORTAL_USER" >/dev/null 2>&1; then
+    # The same online backup, as the portal's own user, into a directory
+    # only it can write.
+    chmod 0711 "$work"
+    install -d -m 0700 -o "$PORTAL_USER" -g "$PORTAL_USER" "$work/portal"
+    runuser -u "$PORTAL_USER" -- sqlite3 "$pdb" ".backup '$work/portal/portal.db'"
+    runuser -u "$PORTAL_USER" -- sqlite3 "$work/portal/portal.db" "PRAGMA integrity_check;" | grep -qx ok ||
+      die "проверка целостности копии базы портала не прошла"
+    mv "$work/portal/portal.db" "$work/nyqorix/portal.db"
+  fi
+fi
 tar -C / -cf "$work/nyqorix/etc.tar" "${ETC#/}"
 tar -C / -cf "$work/nyqorix/state.tar" --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' "${STATE#/}" 2>/dev/null || true
 {
@@ -50,6 +66,7 @@ tar -C / -cf "$work/nyqorix/state.tar" --exclude='*.db' --exclude='*.db-wal' --e
   echo "host=$(hostname -f 2>/dev/null || hostname)"
   echo "version=$(current_version)"
   echo "database=$db"
+  if [ -f "$work/nyqorix/portal.db" ]; then echo "portal_database=$pdb"; fi
 } >"$work/nyqorix/MANIFEST"
 
 name="nyqorix-$(hostname -s)-$(date -u +%Y%m%d-%H%M%S).tar.gz.gpg"
