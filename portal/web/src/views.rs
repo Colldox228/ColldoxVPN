@@ -70,6 +70,35 @@ pub(crate) fn file_size(bytes: i64) -> String {
     }
 }
 
+/// `5 мин назад`, `3 ч назад`, `2 дн. назад`; `только что` under a minute.
+pub(crate) fn ago(now: i64, ts: i64) -> String {
+    let d = (now - ts).max(0);
+    if d < 60 {
+        "только что".into()
+    } else if d < 3600 {
+        format!("{}\u{a0}мин назад", d / 60)
+    } else if d < 86_400 {
+        format!("{}\u{a0}ч назад", d / 3600)
+    } else {
+        format!("{}\u{a0}дн. назад", d / 86_400)
+    }
+}
+
+/// `2 дн. 4 ч`, `5 ч 12 мин`, `40 мин`, `30 с`.
+pub(crate) fn duration(secs: i64) -> String {
+    let s = secs.max(0);
+    let (d, h, m) = (s / 86_400, s % 86_400 / 3600, s % 3600 / 60);
+    if d > 0 {
+        format!("{d}\u{a0}дн. {h}\u{a0}ч")
+    } else if h > 0 {
+        format!("{h}\u{a0}ч {m}\u{a0}мин")
+    } else if m > 0 {
+        format!("{m}\u{a0}мин")
+    } else {
+        format!("{s}\u{a0}с")
+    }
+}
+
 /// Price per month, rounded to whole rubles.
 pub(crate) fn per_month(price: Money, months: u32) -> Money {
     if months == 0 {
@@ -176,6 +205,12 @@ mod tests {
         assert_eq!(file_size(512), "512\u{a0}Б");
         assert_eq!(file_size(25_480_000), "24,2\u{a0}МБ");
         assert_eq!(file_size(2 * 1024 * 1024), "2\u{a0}МБ");
+        assert_eq!(ago(1000, 1000), "только что");
+        assert_eq!(ago(4000, 1000), "50\u{a0}мин назад");
+        assert_eq!(ago(200_000, 0), "2\u{a0}дн. назад");
+        assert_eq!(duration(2 * 86_400 + 4 * 3600 + 60), "2\u{a0}дн. 4\u{a0}ч");
+        assert_eq!(duration(5 * 3600 + 12 * 60), "5\u{a0}ч 12\u{a0}мин");
+        assert_eq!(duration(30), "30\u{a0}с");
         assert_eq!(per_month(Money::rubles(549), 3), Money::rubles(183));
         assert_eq!(per_month(Money::rubles(999), 6), Money::rubles(167));
         assert_eq!(

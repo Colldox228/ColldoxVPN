@@ -1,0 +1,123 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}{{ s.name }} · Мониторинг{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><a href="/admin/servers">Серверы</a><span class="sep">/</span><span>{{ s.name }}</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1 class="adm-title-status"><span class="status-dot status-{{ s.state }}" aria-hidden="true"></span>{{ s.name }}</h1>
+    <p class="page-sub"><span class="mono">{{ s.id }}</span> · {{ s.host }}{% if !s.country.is_empty() %} · {{ s.country }}{% endif %} · добавлен {{ created }}</p>
+  </div>
+  <nav class="segmented" aria-label="Период">
+    <a href="/admin/servers/{{ s.id }}" class="{% if !week %}is-active{% endif %}" aria-current="{% if !week %}page{% else %}false{% endif %}">24 часа</a>
+    <a href="/admin/servers/{{ s.id }}?range=7d" class="{% if week %}is-active{% endif %}" aria-current="{% if week %}page{% else %}false{% endif %}">7 дней</a>
+  </nav>
+</div>
+
+{% for w in warnings %}
+<div class="callout callout-warn adm-gap-sm">{% call icons::icon("alert") %}<div>{{ w }}</div></div>
+{% endfor %}
+
+<div class="grid grid-4 kpis">
+  <div class="kpi {% if s.state == "online" %}kpi-primary{% else if s.state == "disabled" %}{% else %}kpi-danger{% endif %}">
+    <div class="kpi-label">{% call icons::icon("activity") %}Состояние</div>
+    <div class="kpi-value">{{ s.state_label }}</div>
+    <div class="kpi-sub">{{ s.seen }}</div>
+  </div>
+  <div class="kpi kpi-secondary">
+    <div class="kpi-label">{% call icons::icon("clock") %}{{ uptime_label }}</div>
+    <div class="kpi-value">{{ uptime }}</div>
+    <div class="kpi-sub">доступность за период: {{ availability }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">{% call icons::icon("users") %}Сессии сейчас</div>
+    <div class="kpi-value">{{ s.sessions }}</div>
+    <div class="kpi-sub">приём {{ rx_now }} · передача {{ tx_now }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">{% call icons::icon("server") %}Версия узла</div>
+    <div class="kpi-value mono-value">{{ s.version }}</div>
+    <div class="kpi-sub">ревизия {{ revision }}{% if s.in_sync %} · актуальна{% else %} · применяется{% endif %}</div>
+  </div>
+</div>
+
+<div class="grid grid-main adm-charts">
+  <div class="adm-stack">
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("users") %}Сессии</h2><span class="muted small">{% if week %}пик за каждый час{% else %}среднее за 10 минут{% endif %}</span></div>
+      {{ sessions_chart|safe }}
+    </section>
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("activity") %}Трафик</h2><span class="muted small">оценка по счётчикам сессий</span></div>
+      {{ traffic_chart|safe }}
+    </section>
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("check") %}Доступность</h2><span class="muted small">{{ samples }} замеров за период</span></div>
+      {{ online_chart|safe }}
+    </section>
+  </div>
+  <div class="adm-stack">
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("info") %}Узел</h2></div>
+      <dl class="adm-facts adm-facts-tight">
+        {% for (k, v) in facts %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+        <div><dt>Последний отчёт</dt><dd>{{ last_seen }}</dd></div>
+        {% for (k, v) in health %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+      </dl>
+    </section>
+<section class="card adm-danger-zone">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("settings") %}Управление</h2></div>
+  <div class="adm-manage">
+    <div class="adm-manage-item">
+      <div><strong>{% if s.enabled %}Выключить сервер{% else %}Включить сервер{% endif %}</strong><p class="hint">{% if s.enabled %}Клиенты сервера отключатся, в новые профили он не попадёт.{% else %}Узел снова получит устройства и попадёт в новые профили.{% endif %}</p></div>
+      {% if s.enabled %}
+      <form method="post" action="/admin/servers/{{ s.id }}/disable" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-outline btn-sm" type="submit">{% call icons::icon("pause") %}Выключить</button></form>
+      {% else %}
+      <form method="post" action="/admin/servers/{{ s.id }}/enable" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-primary btn-sm" type="submit">{% call icons::icon("play") %}Включить</button></form>
+      {% endif %}
+    </div>
+    <div class="adm-manage-item">
+      <div><strong>Новый токен узла</strong><p class="hint">Старый перестанет работать сразу; новый покажем один раз с командой замены.</p></div>
+      <form method="post" action="/admin/servers/{{ s.id }}/rotate-token" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-outline btn-sm" type="submit">{% call icons::icon("key") %}Выпустить токен</button></form>
+    </div>
+    <div class="adm-manage-item">
+      <div><strong>Обновить программу узла</strong><p class="hint">На сервере, из архива нового релиза (откатится сам, если узел не запустится):</p><code class="adm-cmd">{{ update_command }}</code></div>
+    </div>
+    <div class="adm-manage-item">
+      <div><strong>Удалить сервер</strong><p class="hint">Удаляет сервер из control plane и историю мониторинга.</p></div>
+      <form method="post" action="/admin/servers/{{ s.id }}/remove" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-outline btn-sm btn-danger-text" type="submit">{% call icons::icon("trash") %}Удалить</button></form>
+    </div>
+  </div>
+</section>
+  </div>
+</div>
+
+<section class="card adm-section">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("activity") %}Активные сессии на сервере</h2><span class="counter">{{ sessions.len() }}</span></div>
+  {% if sessions.is_empty() %}
+    {% call ui::empty("activity", "Сейчас никто не подключён", "Сессии появятся, когда устройства подключатся к этому серверу.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Устройство</th><th>Пользователь</th><th>Протокол</th><th class="num">Приём</th><th class="num">Передача</th><th class="num">RTT</th><th>Отчёт</th></tr></thead>
+      <tbody>
+        {% for r in sessions %}
+        <tr>
+          <td data-label="Устройство">{{ r.device }}<small class="adm-sub mono">{{ r.device_id }}</small></td>
+          <td data-label="Пользователь">{% if let Some(u) = r.user %}<a class="adm-user-link" href="/admin/users/{{ u.id }}">{{ u.name }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td data-label="Протокол">{{ r.transport }}</td>
+          <td data-label="Приём" class="num">{{ r.rx }}</td>
+          <td data-label="Передача" class="num">{{ r.tx }}</td>
+          <td data-label="RTT" class="num">{{ r.rtt }}</td>
+          <td data-label="Отчёт">{{ r.reported }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+
+{% endblock %}

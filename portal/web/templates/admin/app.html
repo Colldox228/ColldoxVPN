@@ -1,0 +1,88 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Приложение{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Приложение</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Приложение Android</h1>
+    <p class="page-sub">Файл APK для страницы <a href="/download">/download</a> и кнопки «Приложение» в боте. Другие платформы используют официальное приложение WireGuard.</p>
+  </div>
+  {% if file_present || !external_url.is_empty() %}<a class="btn btn-outline btn-sm" href="/download/nyqorix.apk">{% call icons::icon("download") %}Скачать текущий</a>{% endif %}
+</div>
+
+{% if !error.is_empty() %}
+<div class="callout callout-danger adm-gap" role="alert">{% call icons::icon("alert") %}<div><strong>Не загружено.</strong> {{ error }}</div></div>
+{% endif %}
+
+<section class="card adm-release">
+  <div class="card-header">
+    <h2 class="card-title">{% call icons::icon("android") %}Текущий выпуск</h2>
+    {% if file_present %}{% call ui::badge("Файл на сервере", "ok") %}{% else if !external_url.is_empty() %}{% call ui::badge("Внешняя ссылка", "info") %}{% else %}{% call ui::badge("Не опубликовано", "warn") %}{% endif %}
+  </div>
+  {% if !file_present && external_url.is_empty() %}
+    {% call ui::empty("android", "Приложение ещё не опубликовано", "Загрузите APK ниже или укажите внешнюю ссылку — например, на релиз в GitHub.") %}
+  {% else %}
+  <dl class="meta-list adm-release-meta">
+    <div><dt>Версия</dt><dd>{% if version.is_empty() %}<span class="muted">не указана</span>{% else %}{{ version }}{% endif %}</dd></div>
+    <div><dt>Размер</dt><dd>{% if size.is_empty() %}—{% else %}{{ size }}{% endif %}</dd></div>
+    <div class="meta-wide"><dt>Файл</dt><dd>{% if file_present %}<span class="file-name">{{ file }}</span>{% else %}<span class="muted">не загружен</span>{% endif %}</dd></div>
+    <div class="meta-wide"><dt>SHA-256</dt><dd>{% if sha256.is_empty() %}—{% else %}<span class="hash">{{ sha256 }}</span>{% endif %}</dd></div>
+    {% if !external_url.is_empty() %}<div class="meta-wide"><dt>Внешняя ссылка</dt><dd><a class="adm-break" href="{{ external_url }}" rel="noopener">{{ external_url }}</a>{% if file_present %} <span class="muted small">(используется, только если файла нет)</span>{% endif %}</dd></div>{% endif %}
+  </dl>
+  {% if !changelog.is_empty() %}
+  <h3 class="adm-subhead">Что нового</h3>
+  <p class="adm-pre">{{ changelog }}</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+<div class="grid grid-2 adm-section">
+  <section class="card" id="upload">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("upload") %}Загрузить новую версию</h2></div>
+    <form method="post" action="/admin/app" enctype="multipart/form-data" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="a-version">Версия</label>
+        <input id="a-version" name="version" type="text" required maxlength="32" placeholder="1.4.1" value="" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="a-changelog">Что нового</label>
+        <textarea id="a-changelog" name="changelog" rows="4" maxlength="3500" placeholder="- Быстрее подключение&#10;- Исправлена ошибка …"></textarea>
+        <p class="hint">По пункту на строку; показывается на странице загрузки.</p>
+      </div>
+      <div class="field">
+        <label for="a-file">Файл APK</label>
+        <input id="a-file" name="apk" type="file" required accept=".apk,application/vnd.android.package-archive" class="adm-file">
+        <p class="hint">До {{ max_size }}. Проверим, что это ZIP-архив (APK), и посчитаем SHA-256 — его увидят пользователи.</p>
+      </div>
+      <button class="btn btn-primary" type="submit">{% call icons::icon("upload") %}Загрузить</button>
+    </form>
+  </section>
+
+  <section class="card" id="link">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("link") %}Внешняя ссылка и описание</h2></div>
+    <form method="post" action="/admin/app/link" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="l-url">Ссылка на APK</label>
+        <input id="l-url" name="url" type="url" maxlength="512" placeholder="https://github.com/…/releases/download/v1.4.1/nyqorix.apk" value="{{ external_url }}">
+        <p class="hint">Только https. Пусто — ссылки нет. Если файл загружен, отдаётся файл.</p>
+      </div>
+      <div class="field">
+        <label for="l-version">Версия</label>
+        <input id="l-version" name="version" type="text" maxlength="32" value="{{ version }}">
+      </div>
+      <div class="field">
+        <label for="l-changelog">Что нового</label>
+        <textarea id="l-changelog" name="changelog" rows="4" maxlength="3500">{{ changelog }}</textarea>
+      </div>
+      {% if file_present %}
+      <label class="adm-check"><input type="checkbox" name="drop_file" value="1"> Удалить загруженный файл и отдавать по ссылке</label>
+      {% endif %}
+      <button class="btn btn-secondary" type="submit">{% call icons::icon("check") %}Сохранить</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

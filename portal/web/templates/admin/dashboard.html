@@ -1,0 +1,112 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Сводка{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Сводка</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Сводка</h1>
+    <p class="page-sub">Пользователи, деньги и серверы {{ ctx.brand() }} на одной странице.</p>
+  </div>
+  <div class="row">
+    <a class="btn btn-outline btn-sm" href="/admin/users">{% call icons::icon("search") %}Найти пользователя</a>
+    <a class="btn btn-outline btn-sm" href="/admin/bot#broadcast">{% call icons::icon("send") %}Рассылка</a>
+  </div>
+</div>
+
+<div class="grid grid-4 kpis">
+  <div class="kpi kpi-secondary">
+    <div class="kpi-label">{% call icons::icon("users") %}Пользователи</div>
+    <div class="kpi-value">{{ users_total }}</div>
+    <div class="kpi-sub">{{ users_new_7d }} · на балансах {{ balances_total }}</div>
+  </div>
+  <div class="kpi kpi-primary">
+    <div class="kpi-label">{% call icons::icon("layers") %}Активные подписки</div>
+    <div class="kpi-value">{{ active_subs }}</div>
+    <div class="kpi-sub">{{ trial_subs }}</div>
+  </div>
+  <div class="kpi kpi-primary">
+    <div class="kpi-label">{% call icons::icon("coins") %}Выручка за 30 дней</div>
+    <div class="kpi-value">{{ revenue_30d }}</div>
+    <div class="kpi-sub">оплаченные пополнения, без возвратов</div>
+  </div>
+  <div class="kpi {% if servers_ok %}kpi-secondary{% else %}kpi-warn{% endif %}">
+    <div class="kpi-label">{% call icons::icon("activity") %}Сейчас онлайн</div>
+    <div class="kpi-value">{{ online_sessions }}</div>
+    <div class="kpi-sub">{{ servers_line }}</div>
+  </div>
+</div>
+
+<div class="grid grid-2 adm-charts">
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">{% call icons::icon("coins") %}Выручка по дням</h2>
+      <span class="muted small">30 дней</span>
+    </div>
+    {{ revenue_chart|safe }}
+  </section>
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">{% call icons::icon("activity") %}Активные сессии</h2>
+      <span class="muted small">24 часа, все серверы</span>
+    </div>
+    {{ sessions_chart|safe }}
+  </section>
+</div>
+
+<div class="grid grid-main adm-section">
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">{% call icons::icon("receipt") %}Последние платежи</h2>
+      <a class="btn btn-ghost btn-sm" href="/admin/payments">Все{% call icons::icon("arrow") %}</a>
+    </div>
+    {% if payments.is_empty() %}
+      {% call ui::empty("receipt", "Платежей пока нет", "Здесь появятся пополнения баланса звёздами и через CryptoBot.") %}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Пользователь</th><th class="num">Сумма</th><th>Статус</th><th class="num">Когда</th></tr></thead>
+        <tbody>
+          {% for p in payments %}
+          <tr>
+            <td data-label="Пользователь"><a class="adm-user-link" href="/admin/users/{{ p.user.id }}">{{ p.user.name }}</a><small class="adm-sub">{{ p.provider }} · {{ p.provider_amount }}</small></td>
+            <td data-label="Сумма" class="num strong">{{ p.amount }}</td>
+            <td data-label="Статус">{% call ui::badge(p.status, p.status_class) %}</td>
+            <td data-label="Когда" class="num muted"><span class="nowrap" title="{{ p.date }}">{{ p.ago }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">{% call icons::icon("server") %}Серверы</h2>
+      <a class="btn btn-ghost btn-sm" href="/admin/servers">Все{% call icons::icon("arrow") %}</a>
+    </div>
+    {% if !servers_error.is_empty() %}
+    <div class="callout callout-danger">{% call icons::icon("alert") %}<div><strong>Control plane не отвечает.</strong> {{ servers_error }}</div></div>
+    {% else if servers.is_empty() %}
+      {% call ui::empty("server", "Серверов нет", "Добавьте первый сервер в разделе «Серверы».") %}
+    {% else %}
+    <ul class="adm-srv-list">
+      {% for s in servers %}
+      <li>
+        <a href="/admin/servers/{{ s.id }}">
+          <span class="status-dot status-{{ s.state }}" aria-hidden="true"></span>
+          <span class="adm-srv-main">
+            <strong>{{ s.name }}</strong>
+            <small>{{ s.state_label }} · {{ s.seen }}</small>
+          </span>
+          <span class="adm-srv-num"><strong>{{ s.sessions }}</strong><small>сессий</small></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

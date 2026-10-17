@@ -1,0 +1,39 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% block title %}Токен узла{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><a href="/admin/servers">Серверы</a><span class="sep">/</span><span>{{ server_name }}</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>{% if rotated %}Новый токен узла{% else %}Сервер добавлен{% endif %}</h1>
+    <p class="page-sub">«{{ server_name }}» (<span class="mono">{{ server_id }}</span>). {% if rotated %}Старый токен уже не работает.{% else %}Осталось установить узел на сервере.{% endif %}</p>
+  </div>
+  <a class="btn btn-outline btn-sm" href="/admin/servers/{{ server_id }}">{% call icons::icon("chart") %}Мониторинг сервера</a>
+</div>
+
+<div class="callout callout-warn adm-gap">{% call icons::icon("key") %}<div><strong>Токен показывается один раз.</strong> Портал его не хранит и в журнал не пишет. Скопируйте токен или команды сейчас; если потеряете — выпустите новый токен.</div></div>
+
+<section class="card">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("key") %}Токен узла</h2></div>
+  <div class="copy-field">
+    <input id="node-token" class="code" type="text" readonly value="{{ token }}" aria-label="Токен узла" autocomplete="off" spellcheck="false">
+    <button class="btn btn-secondary" type="button" data-copy="#node-token">{% call icons::icon("copy") %}<span>Копировать</span></button>
+  </div>
+  <div class="hint">{% call icons::icon("info") %}<span>Файл на сервере: <code>/etc/nyqorix/node.token</code>, владелец <code>nyqorix</code>, права <code>600</code>.</span></div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">{% call icons::icon("terminal") %}{% if rotated %}Замена токена на сервере{% else %}Установка узла{% endif %}</h2>
+    <button class="btn btn-ghost btn-sm" type="button" data-copy="#node-commands">{% call icons::icon("copy") %}<span>Копировать всё</span></button>
+  </div>
+  <textarea id="node-commands" class="code adm-commands" readonly rows="{% if rotated %}4{% else %}17{% endif %}" spellcheck="false" aria-label="Команды для сервера">{{ commands }}</textarea>
+  {% if !rotated %}
+  <div class="hint">{% call icons::icon("info") %}<span>Установщик спросит подтверждение и покажет план. Подробнее — раздел «Несколько серверов» в OPERATIONS.md.</span></div>
+  {% endif %}
+</section>
+
+<div class="row adm-section">
+  <a class="btn btn-primary" href="/admin/servers">{% call icons::icon("check") %}Готово, к списку серверов</a>
+</div>
+{% endblock %}

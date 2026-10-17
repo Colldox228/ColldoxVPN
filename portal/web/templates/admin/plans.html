@@ -1,0 +1,110 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Тарифы{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Тарифы</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Тарифы и цены</h1>
+    <p class="page-sub">Месяц = 30 суток. Цена за 1 месяц обязательна: по ней считаются улучшение тарифа и автопродление. Тарифы не удаляются — их снимают с продажи.</p>
+  </div>
+  <a class="btn btn-outline btn-sm" href="#new-plan">{% call icons::icon("plus") %}Новый тариф</a>
+</div>
+
+<div class="grid grid-2 adm-plans">
+  {% for p in plans %}
+  <section class="card adm-plan{% if !p.active %} is-off{% endif %}">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">{% call icons::icon("layers") %}{{ p.name }}</h2>
+        <p class="muted small adm-plan-sum"><span class="mono">{{ p.id }}</span> · {{ p.summary }}</p>
+      </div>
+      {% if p.active %}{% call ui::badge("В продаже", "ok") %}{% else %}{% call ui::badge("Снят с продажи", "muted") %}{% endif %}
+    </div>
+    <form method="post" action="/admin/plans" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <input type="hidden" name="id" value="{{ p.id }}">
+      <div class="adm-form-grid adm-form-grid-3">
+        <div class="field adm-span-3-1">
+          <label for="n-{{ p.id }}">Название</label>
+          <input id="n-{{ p.id }}" name="name" type="text" required maxlength="32" value="{{ p.name }}">
+        </div>
+        <div class="field">
+          <label for="d-{{ p.id }}">Устройств</label>
+          <input id="d-{{ p.id }}" name="devices" type="number" required min="1" max="50" value="{{ p.devices }}">
+        </div>
+        <div class="field">
+          <label for="o-{{ p.id }}">Порядок</label>
+          <input id="o-{{ p.id }}" name="sort" type="number" value="{{ p.sort }}">
+        </div>
+      </div>
+      <div class="adm-prices">
+        {% for f in p.prices %}
+        <div class="adm-price-row">
+          {% if f.custom %}
+          <input class="adm-months" name="months" type="number" min="1" max="36" value="{{ f.months }}" placeholder="мес." aria-label="Срок, месяцев">
+          <span class="adm-price-label">{% if f.months.is_empty() %}другой срок{% else %}мес.{% endif %}</span>
+          {% else %}
+          <input type="hidden" name="months" value="{{ f.months }}">
+          <span class="adm-price-label adm-price-term">{{ f.label }}</span>
+          {% endif %}
+          <span class="adm-money"><input name="price" type="text" inputmode="decimal" maxlength="12" value="{{ f.price }}" placeholder="—" aria-label="Цена за {{ f.label }}"><span>₽</span></span>
+          <span class="adm-price-hint">{{ f.per_month }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="hint">{% call icons::icon("info") %}<span>Пустая цена убирает срок из продажи.</span></div>
+      <div class="adm-form-foot">
+        <label class="adm-check"><input type="checkbox" name="active" value="1"{% if p.active %} checked{% endif %}> В продаже</label>
+        <button class="btn btn-secondary btn-sm" type="submit">{% call icons::icon("check") %}Сохранить</button>
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+
+  <section class="card adm-plan adm-plan-new" id="new-plan">
+    <div class="card-header">
+      <h2 class="card-title">{% call icons::icon("plus") %}Новый тариф</h2>
+    </div>
+    <form method="post" action="/admin/plans" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="adm-form-grid adm-form-grid-3">
+        <div class="field">
+          <label for="n-new-id">Код</label>
+          <input id="n-new-id" name="id" type="text" required maxlength="32" pattern="[a-z0-9_\-]+" placeholder="family" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="n-new">Название</label>
+          <input id="n-new" name="name" type="text" required maxlength="32" placeholder="Семейный">
+        </div>
+        <div class="field">
+          <label for="d-new">Устройств</label>
+          <input id="d-new" name="devices" type="number" required min="1" max="50" value="{{ new_plan.devices }}">
+        </div>
+      </div>
+      <input type="hidden" name="sort" value="{{ next_sort }}">
+      <div class="adm-prices">
+        {% for f in new_plan.prices %}
+        <div class="adm-price-row">
+          {% if f.custom %}
+          <input class="adm-months" name="months" type="number" min="1" max="36" value="{{ f.months }}" placeholder="мес." aria-label="Срок, месяцев">
+          <span class="adm-price-label">другой срок</span>
+          {% else %}
+          <input type="hidden" name="months" value="{{ f.months }}">
+          <span class="adm-price-label adm-price-term">{{ f.label }}</span>
+          {% endif %}
+          <span class="adm-money"><input name="price" type="text" inputmode="decimal" maxlength="12" value="" placeholder="—" aria-label="Цена за {{ f.label }}"><span>₽</span></span>
+          <span class="adm-price-hint"></span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="hint">{% call icons::icon("info") %}<span>Код — латиница a–z, цифры, «-» и «_»; его видно в журналах. Новый тариф можно сначала сохранить снятым с продажи.</span></div>
+      <div class="adm-form-foot">
+        <label class="adm-check"><input type="checkbox" name="active" value="1"> Сразу в продажу</label>
+        <button class="btn btn-primary btn-sm" type="submit">{% call icons::icon("plus") %}Создать тариф</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

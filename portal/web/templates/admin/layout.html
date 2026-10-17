@@ -1,0 +1,79 @@
+{#- Admin layout: sidebar navigation, top bar with the administrator and
+    «Выйти», flash message, content. Every admin template has the fields
+    `ctx` (crate::ctx::Ctx) and `a` (crate::admin::AdminCtx). -#}
+{% import "partials/icons.html" as icons -%}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0F1A">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}Сводка{% endblock %} · Админка · {{ ctx.brand() }}</title>
+<link rel="icon" href="{{ ctx.asset("favicon.svg") }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ ctx.asset("css/nyqorix.css") }}">
+<link rel="stylesheet" href="{{ ctx.asset("css/admin.css") }}">
+<script src="{{ ctx.asset("js/app.js") }}" defer></script>
+</head>
+<body class="adm">
+<a class="skip-link" href="#main">Перейти к содержимому</a>
+<div class="adm-shell">
+  <aside class="adm-side">
+    <div class="adm-brand-row">
+      <a class="adm-brand" href="/admin" aria-label="Админка — сводка">
+        <img src="{{ ctx.asset("img/logo.svg") }}" alt="{{ ctx.brand() }}" width="132" height="32">
+      </a>
+      <span class="adm-brand-tag">Админка</span>
+    </div>
+    <nav class="adm-nav" aria-label="Разделы админки">
+      <a href="/admin" class="{{ a.nav("/admin") }}" aria-current="{{ a.current("/admin") }}">{% call icons::icon("grid") %}<span>Сводка</span></a>
+      <span class="adm-nav-label">Клиенты</span>
+      <a href="/admin/users" class="{{ a.nav("/admin/users") }}" aria-current="{{ a.current("/admin/users") }}">{% call icons::icon("users") %}<span>Пользователи</span></a>
+      <a href="/admin/payments" class="{{ a.nav("/admin/payments") }}" aria-current="{{ a.current("/admin/payments") }}">{% call icons::icon("receipt") %}<span>Платежи</span></a>
+      <span class="adm-nav-label">Инфраструктура</span>
+      <a href="/admin/servers" class="{{ a.nav("/admin/servers") }}" aria-current="{{ a.current("/admin/servers") }}">{% call icons::icon("server") %}<span>Серверы</span></a>
+      <a href="/admin/sessions" class="{{ a.nav("/admin/sessions") }}" aria-current="{{ a.current("/admin/sessions") }}">{% call icons::icon("activity") %}<span>Сессии</span></a>
+      <span class="adm-nav-label">Продукт</span>
+      <a href="/admin/plans" class="{{ a.nav("/admin/plans") }}" aria-current="{{ a.current("/admin/plans") }}">{% call icons::icon("layers") %}<span>Тарифы</span></a>
+      <a href="/admin/settings" class="{{ a.nav("/admin/settings") }}" aria-current="{{ a.current("/admin/settings") }}">{% call icons::icon("settings") %}<span>Настройки</span></a>
+      <a href="/admin/bot" class="{{ a.nav("/admin/bot") }}" aria-current="{{ a.current("/admin/bot") }}">{% call icons::icon("send") %}<span>Бот</span></a>
+      <a href="/admin/app" class="{{ a.nav("/admin/app") }}" aria-current="{{ a.current("/admin/app") }}">{% call icons::icon("android") %}<span>Приложение</span></a>
+      <span class="adm-nav-label">Контроль</span>
+      <a href="/admin/audit" class="{{ a.nav("/admin/audit") }}" aria-current="{{ a.current("/admin/audit") }}">{% call icons::icon("file") %}<span>Журнал</span></a>
+    </nav>
+    <div class="adm-side-foot">
+      <a href="/cabinet">{% call icons::icon("user") %}<span>Личный кабинет</span></a>
+      <a href="/">{% call icons::icon("globe") %}<span>Сайт</span></a>
+    </div>
+  </aside>
+  <div class="adm-main">
+    <header class="adm-top">
+      <div class="adm-crumbs">{% block crumbs %}<span>Админка</span>{% endblock %}</div>
+      <div class="adm-top-actions">
+        <div class="adm-user">
+          <span class="avatar" aria-hidden="true">{{ a.initial() }}</span>
+          <span class="adm-user-text">
+            <strong>{{ a.name() }}</strong>
+            <small>{% if a.owner %}{% call icons::icon("crown") %}{% endif %}{{ a.role() }}<span class="hide-sm"> · {{ a.session_left() }}</span></small>
+          </span>
+        </div>
+        <form method="post" action="/logout" class="inline-form">
+          <input type="hidden" name="csrf" value="{{ ctx.csrf() }}">
+          <button class="btn btn-ghost btn-sm btn-icon-sm" type="submit" title="Выйти" aria-label="Выйти">{% call icons::icon("logout") %}<span class="hide-sm">Выйти</span></button>
+        </form>
+      </div>
+    </header>
+    <main id="main" class="adm-content">
+      {% if let Some(f) = ctx.flash %}
+      <div class="flash flash-{{ f.kind() }} adm-flash" role="status">
+        {% if f.kind() == "ok" %}{% call icons::icon("check") %}{% else if f.kind() == "err" %}{% call icons::icon("alert") %}{% else %}{% call icons::icon("info") %}{% endif %}
+        <span>{{ f.text }}</span>
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -170,6 +170,14 @@ impl FakeControlPlane {
         }
     }
 
+    /// Changes a server in place (e.g. sets the node's `info` and `health`
+    /// as a real node would report them). Unknown ids are ignored.
+    pub fn edit_server(&self, id: &str, f: impl FnOnce(&mut CpServer)) {
+        if let Some(s) = self.lock().servers.iter_mut().find(|s| s.id == id) {
+            f(s);
+        }
+    }
+
     /// Adds an active session as a node would report it.
     pub fn add_session(&self, server_id: &str, device_id: &str, rx_bytes: u64, tx_bytes: u64) {
         self.lock().sessions.push(CpSession {
@@ -584,6 +592,13 @@ mod tests {
         assert_ne!(cp.rotate_server_token("ams-1").await.unwrap(), t);
         cp.add_session(FAKE_SERVER_ID, "dev-1", 10, 20);
         assert_eq!(cp.status().await.unwrap().sessions, 1);
+        cp.edit_server(FAKE_SERVER_ID, |s| {
+            s.in_sync = false;
+            s.applied_revision = 7;
+        });
+        cp.edit_server("missing", |s| s.enabled = false);
+        let fra = cp.list_servers().await.unwrap().remove(0);
+        assert!(!fra.in_sync && fra.applied_revision == 7 && fra.enabled);
         cp.remove_server("ams-1").await.unwrap();
         assert!(cp.remove_server("ams-1").await.unwrap_err().is_not_found());
         assert_eq!(cp.audit(10).await.unwrap()[0].action, "server.add");

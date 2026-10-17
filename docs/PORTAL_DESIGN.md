@@ -574,21 +574,27 @@ mock-сервер).
 | GET `/cabinet/payments` | история пополнений и покупок |
 
 Админка (сессия с `admin=1`; вход — тот же виджет/ссылка, но `admin`-сессия
-живёт 12 ч и создаётся только для админов; все POST — аудит):
+живёт 12 ч и создаётся только для админов; все POST — аудит). Без сессии —
+303 на `/login?scope=admin`; вошедший не-админ — 403; админ с обычной
+сессией кабинета — 303 на вход в админку. Опасные действия (деньги,
+блокировка, права, удаление устройства, возврат, выключение/удаление
+сервера, новый токен узла, рассылка, завершение подписки) — в два шага:
+POST без `confirm=1` показывает страницу подтверждения, действие — только
+POST с `confirm=1`:
 
 | Путь | Содержимое |
 |---|---|
 | GET `/admin` | KPI, графики (выручка 30 дн., сессии 24 ч), последние платежи, состояние серверов |
 | GET `/admin/users?q=&page=` | поиск по tg id / username / имени |
 | GET `/admin/users/{id}` + POST `…/balance`, `…/subscription`, `…/block`, `…/unblock`, `…/admin` (только владельцы), `…/devices/{dev}/suspend\|resume\|delete`, `…/message` | карточка пользователя и действия |
-| GET `/admin/payments?status=&provider=&page=`, POST `/admin/payments/{id}/refund` | платежи, возврат звёзд |
-| GET `/admin/servers`, POST `/admin/servers` (add → страница с токеном узла **один раз** и командой установки), `/admin/servers/{id}/enable\|disable\|rotate-token\|remove` | серверы |
-| GET `/admin/servers/{id}` | мониторинг: онлайн, версия, аптайм, сессии, трафик, предупреждения, графики за 24 ч / 7 дн. |
+| GET `/admin/payments?status=&provider=&user=&page=`, POST `/admin/payments/{id}/refund` | платежи (фильтр и по пользователю), возврат звёзд |
+| GET `/admin/servers`, POST `/admin/servers` (поля `id, name, host, country`, необязательный `control_url` — адрес API узлов главного сервера для команд; add → страница с токеном узла **один раз** и командами установки, `Cache-Control: no-store`), `/admin/servers/{id}/enable\|disable\|rotate-token\|remove` | серверы |
+| GET `/admin/servers/{id}?range=24h\|7d` | мониторинг: онлайн, версия, аптайм, сессии, трафик, предупреждения, графики за 24 ч / 7 дн. Аптайм и доступность — по `metrics_samples` портала (control plane не отдаёт `uptime_s` узла); трафик — сумма положительных приращений счётчиков активных сессий |
 | GET `/admin/sessions` | активные сессии (из control plane) |
 | GET `/admin/plans`, POST `/admin/plans` | тарифы и цены |
 | GET `/admin/settings`, POST `/admin/settings` | настройки §6 |
 | GET `/admin/bot`, POST `/admin/bot/commands`, `/admin/bot/texts`, `/admin/bot/broadcast`, `/admin/bot/broadcast/{id}/cancel` | бот: getMe, режим, getWebhookInfo, тексты, команды, рассылки |
-| GET `/admin/app`, POST `/admin/app` (multipart, ≤ 200 МБ, сигнатура ZIP `PK\x03\x04`), POST `/admin/app/link` | приложение: версия, файл, SHA-256, внешняя ссылка |
+| GET `/admin/app`, POST `/admin/app` (multipart `csrf, version, changelog, apk`; поле `csrf` — до файла; ≤ 200 МиБ, сигнатура ZIP `PK\x03\x04`; файл `data_dir/downloads/nyqorix-vpn-<версия>.apk`), POST `/admin/app/link` (внешняя ссылка, версия, изменения; `drop_file=1` удаляет загруженный файл) | приложение: версия, файл, SHA-256, внешняя ссылка |
 | GET `/admin/audit?page=` | аудит портала (и последние записи аудита control plane) |
 
 ### Безопасность веба

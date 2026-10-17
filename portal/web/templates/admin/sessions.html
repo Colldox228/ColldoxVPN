@@ -1,0 +1,45 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Сессии{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Сессии</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Активные сессии</h1>
+    <p class="page-sub">Подключения прямо сейчас по последним отчётам узлов{% if servers > 0 %} — на {{ servers }} {% if servers == 1 %}сервере{% else %}серверах{% endif %}{% endif %}.</p>
+  </div>
+  <span class="counter">{{ rows.len() }}</span>
+</div>
+
+{% if !error.is_empty() %}
+<div class="callout callout-danger adm-gap">{% call icons::icon("alert") %}<div><strong>Control plane не отвечает.</strong> {{ error }}</div></div>
+{% endif %}
+
+<section class="card">
+  {% if rows.is_empty() %}
+    {% call ui::empty("activity", "Сейчас никто не подключён", "Сессии появятся здесь, как только устройства подключатся к серверам.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Сервер</th><th>Устройство</th><th>Пользователь</th><th>Протокол</th><th class="num">Приём</th><th class="num">Передача</th><th class="num">Возраст</th><th class="num">RTT</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td data-label="Сервер"><a href="/admin/servers/{{ r.server_id }}">{{ r.server }}</a></td>
+          <td data-label="Устройство">{{ r.device }}<small class="adm-sub mono">{{ r.device_id }}</small></td>
+          <td data-label="Пользователь">{% if let Some(u) = r.user %}<a class="adm-user-link" href="/admin/users/{{ u.id }}">{{ u.name }}</a><small class="adm-sub">{{ u.handle }}</small>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td data-label="Протокол">{{ r.transport }}</td>
+          <td data-label="Приём" class="num">{{ r.rx }}</td>
+          <td data-label="Передача" class="num">{{ r.tx }}</td>
+          <td data-label="Возраст" class="num" title="WireGuard: с последнего рукопожатия; NQX: с начала сессии">{{ r.age }}</td>
+          <td data-label="RTT" class="num">{{ r.rtt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="hint">{% call icons::icon("info") %}<span>Отчёт узла обновляется раз в несколько секунд; «Возраст» для WireGuard — время с последнего рукопожатия, для NQX — с начала сессии.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

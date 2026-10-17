@@ -1,0 +1,234 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}{{ name }} · Пользователь{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><a href="/admin/users">Пользователи</a><span class="sep">/</span><span>{{ name }}</span>{% endblock %}
+{% block content %}
+<div class="adm-head adm-profile-head">
+  <div class="adm-profile">
+    <span class="avatar avatar-lg" aria-hidden="true">{{ initial }}</span>
+    <div>
+      <h1>{{ name }}</h1>
+      <p class="page-sub">
+        {% if !tg_link.is_empty() %}<a href="{{ tg_link }}" rel="noopener">{{ handle }}</a> · {% endif %}Telegram ID <span class="mono">{{ u.tg_id }}</span> · ID в портале <span class="mono">{{ u.id }}</span>
+      </p>
+      <div class="adm-tags">
+        {% if is_owner %}{% call ui::badge("Владелец", "info") %}{% else if u.is_admin %}{% call ui::badge("Администратор", "info") %}{% endif %}
+        {% if u.blocked %}{% call ui::badge("Заблокирован", "danger") %}{% endif %}
+        {% if u.bot_blocked %}{% call ui::badge("Заблокировал бота", "muted") %}{% endif %}
+        {% if u.trial_used %}{% call ui::badge("Пробный период использован", "muted") %}{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="adm-profile-meta">
+    <span>Регистрация: {{ created }}</span>
+    <span>Активность: {{ seen }}</span>
+    {% if let Some(r) = referrer %}<span>Пригласил: <a href="/admin/users/{{ r.id }}">{{ r.name }}</a></span>{% endif %}
+  </div>
+</div>
+
+{% if u.blocked %}
+<div class="callout callout-danger adm-gap">{% call icons::icon("ban") %}<div><strong>Аккаунт заблокирован.</strong> {% if let Some(r) = u.blocked_reason %}Причина: {{ r }}. {% endif %}Устройства приостановлены, вход на сайт закрыт.</div></div>
+{% endif %}
+
+<div class="grid grid-4 kpis">
+  <div class="kpi kpi-secondary">
+    <div class="kpi-label">{% call icons::icon("wallet") %}Баланс</div>
+    <div class="kpi-value{% if balance_negative %} text-danger{% endif %}">{{ balance }}</div>
+    <div class="kpi-sub"><a href="/admin/payments?user={{ u.id }}">платежи пользователя</a></div>
+  </div>
+  <div class="kpi {{ sub_class }}">
+    <div class="kpi-label">{% call icons::icon("layers") %}Подписка</div>
+    <div class="kpi-value">{{ sub_title }}</div>
+    <div class="kpi-sub">{{ sub_line }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">{% call icons::icon("devices") %}Устройства</div>
+    <div class="kpi-value">{{ devices_limit }}</div>
+    <div class="kpi-sub">в портале и control plane</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">{% call icons::icon("gift") %}Рефералы</div>
+    <div class="kpi-value">{{ invited }}</div>
+    <div class="kpi-sub">оплатили: {{ invited_paid }} · заработано {{ earned }}</div>
+  </div>
+</div>
+
+<div class="grid grid-2 adm-actions-grid">
+  <section class="card" id="balance">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("coins") %}Баланс</h2></div>
+    <form method="post" action="/admin/users/{{ u.id }}/balance" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="b-dir">Операция</label>
+          <select id="b-dir" name="direction">
+            <option value="credit">Начислить</option>
+            <option value="debit">Списать</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="b-amount">Сумма, ₽</label>
+          <input id="b-amount" name="amount" type="text" inputmode="decimal" required maxlength="16" placeholder="150" autocomplete="off">
+        </div>
+        <div class="field adm-span-2">
+          <label for="b-reason">Причина</label>
+          <input id="b-reason" name="reason" type="text" required maxlength="200" placeholder="Компенсация за перебой 12.10" autocomplete="off">
+          <p class="hint">Обязательно: попадёт в журнал баланса и в журнал действий.</p>
+        </div>
+      </div>
+      <button class="btn btn-secondary" type="submit">Продолжить</button>
+    </form>
+  </section>
+
+  <section class="card" id="subscription">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("layers") %}Выдать или изменить подписку</h2></div>
+    <form method="post" action="/admin/users/{{ u.id }}/subscription" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="s-plan">Тариф</label>
+          <select id="s-plan" name="plan">
+            {% for p in plans %}<option value="{{ p.id }}"{% if p.selected %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="s-until">Действует по</label>
+          <input id="s-until" name="until" type="date" required value="{{ sub_until_value }}">
+        </div>
+      </div>
+      <div class="hint">{% call icons::icon("info") %}<span>Бесплатно, без списания. До 23:59 выбранного дня по времени сервиса. Дата в прошлом завершает подписку.</span></div>
+      <button class="btn btn-secondary" type="submit">Продолжить</button>
+    </form>
+  </section>
+</div>
+
+<section class="card adm-section" id="devices">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("devices") %}Устройства</h2><span class="counter">{{ devices.len() }}</span></div>
+  {% if !devices_error.is_empty() %}
+  <div class="callout callout-warn adm-gap">{% call icons::icon("alert") %}<div>Состояние в control plane недоступно: {{ devices_error }}</div></div>
+  {% endif %}
+  {% if devices.is_empty() %}
+    {% call ui::empty("devices", "Устройств нет", "Пользователь ещё не добавил ни одного устройства.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Устройство</th><th>Состояние</th><th class="num">Трафик</th><th>Подключение</th><th></th></tr></thead>
+      <tbody>
+        {% for d in devices %}
+        <tr>
+          <td data-label="Устройство"><strong>{{ d.name }}</strong><small class="adm-sub">{{ d.platform }} · добавлено {{ d.created }} · <span class="mono">{{ d.id }}</span></small></td>
+          <td data-label="Состояние">{% if d.state == "active" %}{% call ui::badge(d.state_label, "ok") %}{% else if d.state == "suspended" %}{% call ui::badge(d.state_label, "warn") %}{% else if d.state == "revoked" || d.state == "missing" %}{% call ui::badge(d.state_label, "danger") %}{% else %}{% call ui::badge(d.state_label, "muted") %}{% endif %}</td>
+          <td data-label="Трафик" class="num">{{ d.traffic }}</td>
+          <td data-label="Подключение"><span class="nowrap">{{ d.seen }}</span></td>
+          <td class="adm-actions-cell">
+            <div class="adm-row-actions">
+              {% if d.state == "active" %}
+              <form method="post" action="/admin/users/{{ u.id }}/devices/{{ d.id }}/suspend" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs" type="submit">{% call icons::icon("pause") %}Приостановить</button></form>
+              {% else if d.state == "suspended" %}
+              <form method="post" action="/admin/users/{{ u.id }}/devices/{{ d.id }}/resume" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs" type="submit">{% call icons::icon("play") %}Возобновить</button></form>
+              {% endif %}
+              <form method="post" action="/admin/users/{{ u.id }}/devices/{{ d.id }}/delete" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs btn-danger-text" type="submit">{% call icons::icon("trash") %}Удалить</button></form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="hint">{% call icons::icon("info") %}<span>Ручная приостановка не снимается продлением подписки — только кнопкой «Возобновить». Узлы применяют изменения в течение нескольких секунд.</span></div>
+  {% endif %}
+</section>
+
+<div class="grid grid-2 adm-section">
+  <section class="card" id="message">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("message") %}Сообщение в бот</h2></div>
+    <form method="post" action="/admin/users/{{ u.id }}/message" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="m-text">Текст</label>
+        <textarea id="m-text" name="text" rows="4" required maxlength="{{ message_max }}" placeholder="Здравствуйте! …"></textarea>
+        <p class="hint">Обычный текст, до {{ message_max }} символов. Бот отправит его с подписью «Сообщение от {{ ctx.brand() }}».</p>
+      </div>
+      <button class="btn btn-secondary" type="submit">{% call icons::icon("send") %}Отправить</button>
+    </form>
+  </section>
+
+  <section class="card" id="access">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("lock") %}Доступ</h2></div>
+    <div class="adm-manage">
+      {% if u.blocked %}
+      <div class="adm-manage-item">
+        <div><strong>Разблокировать</strong><p class="hint">Устройства возобновятся, если подписка активна.</p></div>
+        <form method="post" action="/admin/users/{{ u.id }}/unblock" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-primary btn-sm" type="submit">{% call icons::icon("unlock") %}Разблокировать</button></form>
+      </div>
+      {% else if !is_owner %}
+      <form method="post" action="/admin/users/{{ u.id }}/block" class="adm-manage-item adm-manage-form">
+        {% call ui::csrf(ctx) %}
+        <div class="adm-grow">
+          <strong>Заблокировать</strong>
+          <input name="reason" type="text" maxlength="200" placeholder="Причина (видна в журнале)" aria-label="Причина блокировки" autocomplete="off">
+        </div>
+        <button class="btn btn-outline btn-sm btn-danger-text" type="submit">{% call icons::icon("ban") %}Заблокировать</button>
+      </form>
+      {% else %}
+      <div class="adm-manage-item"><div><strong>Владелец</strong><p class="hint">Владельца из конфигурации нельзя заблокировать или лишить прав.</p></div></div>
+      {% endif %}
+      {% if can_set_admin %}
+      <div class="adm-manage-item">
+        <div><strong>{% if u.is_admin %}Администратор{% else %}Права администратора{% endif %}</strong><p class="hint">Только владельцы назначают администраторов.</p></div>
+        <form method="post" action="/admin/users/{{ u.id }}/admin" class="inline-form">
+          {% call ui::csrf(ctx) %}
+          {% if u.is_admin %}
+          <input type="hidden" name="on" value="0">
+          <button class="btn btn-outline btn-sm" type="submit">{% call icons::icon("crown") %}Снять права</button>
+          {% else %}
+          <input type="hidden" name="on" value="1">
+          <button class="btn btn-outline btn-sm" type="submit">{% call icons::icon("crown") %}Назначить</button>
+          {% endif %}
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<div class="grid grid-2 adm-section">
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("wallet") %}Журнал баланса</h2><span class="muted small">последние 30</span></div>
+    {% if ledger.is_empty() %}
+      {% call ui::empty("wallet", "Операций нет", "Пополнения, покупки и корректировки появятся здесь.") %}
+    {% else %}
+    <ul class="adm-mini-list">
+      {% for l in ledger %}
+      <li><span><strong>{{ l.kind }}</strong>{% if !l.note.is_empty() %} · {{ l.note }}{% endif %}<small class="adm-sub">{{ l.date }} · {{ l.actor }}</small></span><span class="strong nowrap {% if l.positive %}text-ok{% else %}text-danger{% endif %}">{{ l.delta }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("receipt") %}Платежи и покупки</h2><a class="btn btn-ghost btn-sm" href="/admin/payments?user={{ u.id }}">Все{% call icons::icon("arrow") %}</a></div>
+    {% if payments.is_empty() && purchases.is_empty() %}
+      {% call ui::empty("receipt", "Пока пусто", "Пополнения и покупки подписки появятся здесь.") %}
+    {% else %}
+    {% if !payments.is_empty() %}
+    <h3 class="adm-subhead">Пополнения</h3>
+    <ul class="adm-mini-list">
+      {% for p in payments %}
+      <li><span><strong>{{ p.amount }}</strong> · {{ p.provider }}<small class="adm-sub">{{ p.date }} · {{ p.provider_amount }}</small></span>{% call ui::badge(p.status, p.status_class) %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if !purchases.is_empty() %}
+    <h3 class="adm-subhead">Подписка</h3>
+    <ul class="adm-mini-list">
+      {% for p in purchases %}
+      <li><span><strong>{{ p.kind }}</strong> · {{ p.plan }}<small class="adm-sub">{{ p.date }} · до {{ p.until }}</small></span><span class="strong">{{ p.price }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

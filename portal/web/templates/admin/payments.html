@@ -1,0 +1,79 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Платежи{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Платежи</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Платежи</h1>
+    <p class="page-sub">Пополнения баланса: Telegram Stars, CryptoBot и ручные начисления. Возврат доступен для оплаченных звёздами.</p>
+  </div>
+  <span class="counter">{{ total }}</span>
+</div>
+
+<form method="get" action="/admin/payments" class="card adm-filters">
+  <div class="field">
+    <label for="f-status">Статус</label>
+    <select id="f-status" name="status">
+      <option value="">Все статусы</option>
+      {% for o in statuses %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="f-provider">Способ</label>
+    <select id="f-provider" name="provider">
+      <option value="">Все способы</option>
+      {% for o in providers %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+    </select>
+  </div>
+  {% if !user_param.is_empty() %}<input type="hidden" name="user" value="{{ user_param }}">{% endif %}
+  <div class="adm-filters-actions">
+    <button class="btn btn-secondary btn-sm" type="submit">Показать</button>
+    <a class="btn btn-ghost btn-sm" href="/admin/payments">Сбросить</a>
+  </div>
+</form>
+
+{% if let Some(u) = user_filter %}
+<div class="callout callout-info adm-gap">{% call icons::icon("user") %}<div>Платежи пользователя <a href="/admin/users/{{ u.id }}"><strong>{{ u.name }}</strong></a> {{ u.handle }}. <a href="/admin/payments">Показать все</a></div></div>
+{% endif %}
+
+<section class="card">
+  {% if rows.is_empty() %}
+    {% call ui::empty("receipt", "Ничего не найдено", "Платежей с такими условиями нет. Измените фильтр.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Создан</th><th>Пользователь</th><th>Способ</th><th class="num">Зачисление</th><th>Статус</th><th>Платёж</th><th></th></tr></thead>
+      <tbody>
+        {% for p in rows %}
+        <tr>
+          <td data-label="Создан"><span class="nowrap">{{ p.date }}</span></td>
+          <td data-label="Пользователь"><a class="adm-user-link nowrap" href="/admin/users/{{ p.user.id }}">{{ p.user.name }}</a>{% if !p.user.handle.is_empty() %}<small class="adm-sub">{{ p.user.handle }}</small>{% endif %}</td>
+          <td data-label="Способ"><span class="nowrap">{{ p.provider }}</span><small class="adm-sub mono">{{ p.provider_amount }}</small></td>
+          <td data-label="Зачисление" class="num strong">{{ p.amount }}</td>
+          <td data-label="Статус"><span title="{% if !p.paid.is_empty() %}Оплачен {{ p.paid }}{% endif %}">{% call ui::badge(p.status, p.status_class) %}</span></td>
+          <td data-label="Платёж"><span class="mono small nowrap" title="{{ p.id }}">{{ p.id_short }}</span>{% if !p.reference.is_empty() %}<small class="adm-sub mono nowrap" title="ID у провайдера">{{ p.reference }}</small>{% endif %}</td>
+          <td class="adm-actions-cell">
+            {% if p.refundable %}
+            <form method="post" action="/admin/payments/{{ p.id }}/refund" class="inline-form">
+              {% call ui::csrf(ctx) %}
+              <button class="btn btn-outline btn-xs btn-danger-text" type="submit">{% call icons::icon("refresh") %}Возврат</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Страницы">
+    {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="/admin/payments?{{ filter_qs }}{% if !filter_qs.is_empty() %}&amp;{% endif %}page={{ page - 1 }}">← Новее</a>{% endif %}
+    <span class="muted small">Страница {{ page }} из {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-ghost btn-sm" href="/admin/payments?{{ filter_qs }}{% if !filter_qs.is_empty() %}&amp;{% endif %}page={{ page + 1 }}">Старее →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

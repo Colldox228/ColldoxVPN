@@ -27,6 +27,7 @@ macro_rules! asset {
 
 pub(crate) static ASSETS: &[Asset] = &[
     asset!("css/nyqorix.css", "text/css; charset=utf-8"),
+    asset!("css/admin.css", "text/css; charset=utf-8"),
     asset!("js/app.js", "text/javascript; charset=utf-8"),
     asset!("img/logo.svg", "image/svg+xml"),
     asset!("img/mark.svg", "image/svg+xml"),

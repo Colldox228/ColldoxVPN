@@ -1,0 +1,66 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Пользователи{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Пользователи</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Пользователи</h1>
+    <p class="page-sub">Поиск по Telegram ID, ID в портале, @username, имени или реферальному коду.</p>
+  </div>
+  <span class="counter">{{ total }}</span>
+</div>
+
+<form method="get" action="/admin/users" class="adm-search" role="search">
+  <span class="adm-search-icon">{% call icons::icon("search") %}</span>
+  <input type="search" name="q" value="{{ q }}" placeholder="Например, 123456789, @anna или Анна" aria-label="Поиск пользователей" autocomplete="off">
+  <button class="btn btn-secondary" type="submit">Найти</button>
+  {% if !q.is_empty() %}<a class="btn btn-ghost" href="/admin/users">Сбросить</a>{% endif %}
+</form>
+
+<section class="card">
+  {% if rows.is_empty() %}
+    {% if q.is_empty() %}
+      {% call ui::empty("users", "Пользователей пока нет", "Они появятся после первого /start в боте или входа на сайте.") %}
+    {% else %}
+      {% call ui::empty("search", "Никого не нашли", "Проверьте запрос: ID — цифрами, username — без пробелов.") %}
+    {% endif %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Пользователь</th><th>Telegram ID</th><th class="num">Баланс</th><th>Подписка</th><th>Регистрация</th><th>Активность</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td data-label="Пользователь">
+            <a class="adm-user-cell" href="/admin/users/{{ r.id }}">
+              <span class="avatar avatar-sm" aria-hidden="true">{{ r.initial }}</span>
+              <span><strong>{{ r.name }}</strong>{% if !r.handle.is_empty() %}<small class="adm-sub">{{ r.handle }}</small>{% endif %}</span>
+            </a>
+            <span class="adm-tags">
+              {% if !r.admin.is_empty() %}{% call ui::badge(r.admin, "info") %}{% endif %}
+              {% if r.blocked %}{% call ui::badge("Заблокирован", "danger") %}{% endif %}
+              {% if r.bot_blocked %}{% call ui::badge("Бот заблокирован", "muted") %}{% endif %}
+            </span>
+          </td>
+          <td data-label="Telegram ID" class="mono">{{ r.tg_id }}</td>
+          <td data-label="Баланс" class="num strong{% if r.balance_negative %} text-danger{% endif %}">{{ r.balance }}</td>
+          <td data-label="Подписка">{% if r.sub_class.is_empty() %}<span class="muted">{{ r.sub }}</span>{% else %}{% call ui::badge(r.sub, r.sub_class) %}{% endif %}</td>
+          <td data-label="Регистрация">{{ r.created }}</td>
+          <td data-label="Активность">{{ r.seen }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Страницы">
+    {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="/admin/users?{{ q_param }}&amp;page={{ page - 1 }}">← Назад</a>{% endif %}
+    <span class="muted small">Страница {{ page }} из {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-ghost btn-sm" href="/admin/users?{{ q_param }}&amp;page={{ page + 1 }}">Дальше →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

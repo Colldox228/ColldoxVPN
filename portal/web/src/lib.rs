@@ -18,6 +18,7 @@ pub mod admin;
 mod assets;
 mod auth;
 mod cabinet;
+mod charts;
 mod cookies;
 mod ctx;
 mod guard;

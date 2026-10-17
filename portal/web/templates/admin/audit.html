@@ -1,0 +1,71 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Журнал{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Журнал действий</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Журнал действий</h1>
+    <p class="page-sub">Каждое изменение в админке: кто, что и когда. Токены и ключи в журнал не попадают.</p>
+  </div>
+  <span class="counter">{{ total }}</span>
+</div>
+
+<section class="card">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("file") %}Портал</h2></div>
+  {% if rows.is_empty() %}
+    {% call ui::empty("file", "Записей пока нет", "Здесь появятся изменения балансов, подписок, серверов, тарифов и настроек.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Объект</th><th>Подробности</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td data-label="Время"><span class="nowrap">{{ r.date }}</span></td>
+          <td data-label="Кто">{% if r.actor_link.is_empty() %}{{ r.actor }}{% else %}<a href="{{ r.actor_link }}">{{ r.actor }}</a>{% endif %}</td>
+          <td data-label="Действие">{% if r.action.is_empty() %}<span class="mono">{{ r.code }}</span>{% else %}{{ r.action }}<small class="adm-sub mono">{{ r.code }}</small>{% endif %}</td>
+          <td data-label="Объект">{% if r.target.is_empty() %}—{% else if r.target_link.is_empty() %}<span class="mono">{{ r.target }}</span>{% else %}<a class="mono" href="{{ r.target_link }}">{{ r.target }}</a>{% endif %}</td>
+          <td data-label="Подробности" class="adm-details">{{ r.details }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Страницы">
+    {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="/admin/audit?page={{ page - 1 }}">← Новее</a>{% endif %}
+    <span class="muted small">Страница {{ page }} из {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-ghost btn-sm" href="/admin/audit?page={{ page + 1 }}">Старее →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="card adm-section">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("server") %}Control plane</h2><span class="muted small">последние 20 записей</span></div>
+  {% if !cp_error.is_empty() %}
+  <div class="callout callout-warn">{% call icons::icon("alert") %}<div>Журнал control plane недоступен: {{ cp_error }}</div></div>
+  {% else if cp_rows.is_empty() %}
+    {% call ui::empty("server", "Записей нет", "Здесь видны действия с устройствами и серверами в control plane — от портала и от nyqctl.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Объект</th><th>Подробности</th></tr></thead>
+      <tbody>
+        {% for r in cp_rows %}
+        <tr>
+          <td data-label="Время"><span class="nowrap">{{ r.date }}</span></td>
+          <td data-label="Кто">{{ r.actor }}</td>
+          <td data-label="Действие">{% if r.action.is_empty() %}<span class="mono">{{ r.code }}</span>{% else %}{{ r.action }}<small class="adm-sub mono">{{ r.code }}</small>{% endif %}</td>
+          <td data-label="Объект"><span class="mono">{% if r.target.is_empty() %}—{% else %}{{ r.target }}{% endif %}</span></td>
+          <td data-label="Подробности" class="adm-details">{{ r.details }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

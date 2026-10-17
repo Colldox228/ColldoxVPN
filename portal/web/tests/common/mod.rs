@@ -181,6 +181,20 @@ impl Web {
         }
     }
 
+    /// An admin session (12 hours) for `user`, as after `/login?scope=admin`.
+    pub async fn admin_login(&self, user: &User) -> Session {
+        let (raw, csrf) = self
+            .t
+            .portal()
+            .create_session(user.id, true, Some("198.51.100.7"), Some("test"))
+            .await
+            .unwrap();
+        Session {
+            cookie: format!("nq_session={raw}"),
+            csrf,
+        }
+    }
+
     /// Registers a user and signs them in.
     pub async fn user_session(&self, tg_id: i64, name: &str) -> (User, Session) {
         let u = self.t.user(tg_id, name).await;

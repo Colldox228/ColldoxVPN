@@ -1,0 +1,137 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Настройки{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Настройки</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Настройки</h1>
+    <p class="page-sub">Правила подписки, рефералов и пополнения, режимы бота и контакты. Изменения действуют сразу и попадают в журнал.</p>
+  </div>
+</div>
+
+{% if !error.is_empty() %}
+<div class="callout callout-danger adm-gap" role="alert">{% call icons::icon("alert") %}<div><strong>Не сохранено.</strong> {{ error }}</div></div>
+{% endif %}
+
+<form method="post" action="/admin/settings" class="adm-settings">
+  {% call ui::csrf(ctx) %}
+  <div class="grid grid-2">
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("layers") %}Подписка</h2></div>
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="trial_days">Пробный период, дней</label>
+          <input id="trial_days" name="trial_days" type="number" min="0" max="90" required value="{{ f.trial_days }}">
+          <p class="hint">0 — пробный период выключен. Один раз на пользователя, тариф «Стандарт».</p>
+        </div>
+        <div class="field">
+          <label for="grace_hours">Льготный период, часов</label>
+          <input id="grace_hours" name="grace_hours" type="number" min="0" max="168" required value="{{ f.grace_hours }}">
+          <p class="hint">Сколько устройства работают после окончания подписки.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("gift") %}Рефералы</h2></div>
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="referral_percent">Бонус пригласившему, %</label>
+          <input id="referral_percent" name="referral_percent" type="number" min="0" max="50" required value="{{ f.referral_percent }}">
+          <p class="hint">С каждого оплаченного пополнения приглашённого.</p>
+        </div>
+        <div class="field">
+          <label for="welcome_bonus">Приветственный бонус, ₽</label>
+          <input id="welcome_bonus" name="welcome_bonus" type="text" inputmode="decimal" required value="{{ f.welcome_bonus }}">
+          <p class="hint">Приглашённому при первом оплаченном пополнении.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("wallet") %}Пополнение</h2></div>
+      <div class="adm-form-grid">
+        <div class="field adm-span-2">
+          <label for="topup_amounts">Суммы-кнопки, ₽</label>
+          <input id="topup_amounts" name="topup_amounts" type="text" required value="{{ f.topup_amounts }}">
+          <p class="hint">Через точку с запятой, до 8 сумм: 100; 300; 500; 1 000.</p>
+        </div>
+        <div class="field">
+          <label for="topup_min">Минимум, ₽</label>
+          <input id="topup_min" name="topup_min" type="text" inputmode="decimal" required value="{{ f.topup_min }}">
+        </div>
+        <div class="field">
+          <label for="topup_max">Максимум, ₽</label>
+          <input id="topup_max" name="topup_max" type="text" inputmode="decimal" required value="{{ f.topup_max }}">
+        </div>
+        <div class="field adm-span-2">
+          <label for="stars_rate">Курс: 1 звезда Telegram = ₽</label>
+          <input id="stars_rate" name="stars_rate" type="text" inputmode="decimal" required value="{{ f.stars_rate }}">
+          <p class="hint">Звёзд в счёте = сумма ÷ курс, с округлением вверх.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("send") %}Бот и регистрация</h2></div>
+      <div class="adm-toggles">
+        <label class="adm-toggle">
+          <input type="checkbox" name="registration_open" value="1"{% if f.registration_open == "1" %} checked{% endif %}>
+          <span><strong>Регистрация открыта</strong><small>Новые пользователи могут начать работу с ботом и войти на сайт.</small></span>
+        </label>
+        <label class="adm-toggle">
+          <input type="checkbox" name="maintenance" value="1"{% if f.maintenance == "1" %} checked{% endif %}>
+          <span><strong>Режим обслуживания</strong><small>Бот отвечает текстом об обслуживании; VPN продолжает работать.</small></span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="profile_ttl">Сообщение с ключами живёт, минут</label>
+        <input id="profile_ttl" name="profile_ttl" type="number" min="1" max="1440" required value="{{ f.profile_ttl }}">
+        <p class="hint">Через это время бот удалит QR-код и файл профиля из чата.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("globe") %}Бренд и контакты</h2></div>
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="brand_name">Название сервиса</label>
+          <input id="brand_name" name="brand_name" type="text" required maxlength="64" value="{{ f.brand_name }}">
+        </div>
+        <div class="field">
+          <label for="brand_tg">Telegram бренда</label>
+          <input id="brand_tg" name="brand_tg" type="text" maxlength="64" value="{{ f.brand_tg }}">
+        </div>
+        <div class="field">
+          <label for="support_contact">Поддержка</label>
+          <input id="support_contact" name="support_contact" type="text" maxlength="64" value="{{ f.support_contact }}">
+          <p class="hint">@имя или https://-ссылка.</p>
+        </div>
+        <div class="field">
+          <label for="timezone">Часовой пояс</label>
+          <select id="timezone" name="timezone">
+            {% for o in tz %}<option value="{{ o.value }}"{% if o.selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+          </select>
+          <p class="hint">Для дат на сайте, в боте и в графиках.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card adm-links-card">
+      <div class="card-header"><h2 class="card-title">{% call icons::icon("info") %}Другие настройки</h2></div>
+      <nav class="action-list">
+        <a href="/admin/bot#texts">{% call icons::icon("message") %}<span><strong>Тексты бота</strong><small>Приветствие, помощь, условия, оплата, обслуживание</small></span>{% call icons::icon("arrow") %}</a>
+        <a href="/admin/app">{% call icons::icon("android") %}<span><strong>Приложение</strong><small>APK, версия, список изменений, внешняя ссылка</small></span>{% call icons::icon("arrow") %}</a>
+        <a href="/admin/plans">{% call icons::icon("layers") %}<span><strong>Тарифы и цены</strong><small>Сроки, устройства, продажа</small></span>{% call icons::icon("arrow") %}</a>
+      </nav>
+    </section>
+  </div>
+
+  <div class="adm-sticky-save">
+    <span class="muted small">Сохраняются все поля сразу.</span>
+    <button class="btn btn-primary" type="submit">{% call icons::icon("check") %}Сохранить настройки</button>
+  </div>
+</form>
+{% endblock %}

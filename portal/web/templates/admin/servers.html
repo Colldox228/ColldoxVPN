@@ -1,0 +1,106 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Серверы{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Серверы</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Серверы</h1>
+    <p class="page-sub">Узлы VPN, подключённые к control plane: состояние по последним отчётам, сессии и трафик активных сессий.</p>
+  </div>
+  <a class="btn btn-primary btn-sm" href="#add-server">{% call icons::icon("plus") %}Добавить сервер</a>
+</div>
+
+{% if !error.is_empty() %}
+<div class="callout callout-danger adm-gap">{% call icons::icon("alert") %}<div><strong>Control plane не отвечает.</strong> {{ error }}</div></div>
+{% endif %}
+
+<section class="card">
+  {% if rows.is_empty() %}
+    {% call ui::empty("server", "Серверов пока нет", "Добавьте первый сервер формой ниже — портал покажет токен узла и команды установки.") %}
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Сервер</th><th>Состояние</th><th>Версия</th><th class="num">Сессии</th><th class="num">Трафик</th><th></th></tr></thead>
+      <tbody>
+        {% for s in rows %}
+        <tr>
+          <td data-label="Сервер">
+            <a class="adm-srv-name" href="/admin/servers/{{ s.id }}"><span class="status-dot status-{{ s.state }}" aria-hidden="true"></span><strong>{{ s.name }}</strong></a>
+            <small class="adm-sub"><span class="mono">{{ s.id }}</span> · {{ s.host }}{% if !s.country.is_empty() %} · {{ s.country }}{% endif %}</small>
+          </td>
+          <td data-label="Состояние">
+            {% if s.state == "online" %}{% call ui::badge(s.state_label, "ok") %}{% else if s.state == "disabled" %}{% call ui::badge(s.state_label, "muted") %}{% else %}{% call ui::badge(s.state_label, "danger") %}{% endif %}
+            {% if s.warnings > 0 %}<span class="badge badge-warn" title="Предупреждения">{% call icons::icon("alert") %}{{ s.warnings }}</span>{% endif %}
+            <small class="adm-sub">{{ s.seen }}</small>
+          </td>
+          <td data-label="Версия"><span class="mono">{{ s.version }}</span>{% if !s.in_sync && s.state == "online" %}<small class="adm-sub text-warn">применяет изменения</small>{% endif %}</td>
+          <td data-label="Сессии" class="num strong">{{ s.sessions }}</td>
+          <td data-label="Трафик" class="num">{{ s.traffic }}</td>
+          <td class="adm-actions-cell">
+            <div class="adm-row-actions">
+              <a class="btn btn-outline btn-xs" href="/admin/servers/{{ s.id }}">{% call icons::icon("chart") %}Мониторинг</a>
+              {% if s.enabled %}
+              <form method="post" action="/admin/servers/{{ s.id }}/disable" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs" type="submit">{% call icons::icon("pause") %}Выключить</button></form>
+              {% else %}
+              <form method="post" action="/admin/servers/{{ s.id }}/enable" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs" type="submit">{% call icons::icon("play") %}Включить</button></form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<div class="grid grid-main adm-section">
+  <section class="card" id="add-server">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("plus") %}Добавить сервер</h2></div>
+    {% if !form_error.is_empty() %}
+    <div class="callout callout-danger adm-gap">{% call icons::icon("alert") %}<div>{{ form_error }}</div></div>
+    {% endif %}
+    <form method="post" action="/admin/servers" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="adm-form-grid">
+        <div class="field">
+          <label for="s-id">Код сервера</label>
+          <input id="s-id" name="id" type="text" required maxlength="64" pattern="[A-Za-z0-9_\-]+" placeholder="ams-1" value="{{ form.id }}" autocomplete="off">
+          <p class="hint">Латиница, цифры, «-» и «_». Не меняется.</p>
+        </div>
+        <div class="field">
+          <label for="s-name">Название</label>
+          <input id="s-name" name="name" type="text" required maxlength="64" placeholder="Amsterdam" value="{{ form.name }}">
+          <p class="hint">Так сервер называется в приложениях.</p>
+        </div>
+        <div class="field">
+          <label for="s-host">Адрес для клиентов</label>
+          <input id="s-host" name="host" type="text" required maxlength="253" placeholder="198.51.100.20 или nl.example.com" value="{{ form.host }}" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="s-country">Страна</label>
+          <input id="s-country" name="country" type="text" maxlength="2" pattern="[A-Za-z]{2}" placeholder="NL" value="{{ form.country }}" autocomplete="off">
+          <p class="hint">Двухбуквенный код, необязательно.</p>
+        </div>
+        <div class="field adm-span-2">
+          <label for="s-cp">Адрес API узлов главного сервера</label>
+          <input id="s-cp" name="control_url" type="url" maxlength="200" placeholder="http://10.0.0.1:7801" value="{{ form.control_url }}" autocomplete="off">
+          <p class="hint">Его подставим в команды установки. Порт 7801 открывайте только в частной сети или туннеле между серверами.</p>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">{% call icons::icon("plus") %}Добавить и получить токен</button>
+    </form>
+  </section>
+  <aside class="card">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("info") %}Как это работает</h2></div>
+    <ol class="rules">
+      <li>Портал регистрирует сервер в control plane и показывает <strong>токен узла один раз</strong> — портал его не хранит.</li>
+      <li>На новом сервере вы выполняете показанные команды: установка, токен, адрес control plane.</li>
+      <li>Через минуту узел пришлёт первый отчёт, и сервер станет «В сети».</li>
+      <li>Потеряли токен — выпустите новый на странице мониторинга сервера.</li>
+    </ol>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,144 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Бот{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Бот</span>{% endblock %}
+{% block content %}
+<div class="adm-head">
+  <div>
+    <h1>Telegram-бот</h1>
+    <p class="page-sub">Состояние бота в Telegram, команды, тексты и рассылки.</p>
+  </div>
+  {% if !me_username.is_empty() %}<a class="btn btn-outline btn-sm" href="https://t.me/{{ ctx.bot_username }}" rel="noopener">{% call icons::icon("external") %}Открыть {{ me_username }}</a>{% endif %}
+</div>
+
+<div class="grid grid-3 kpis">
+  <div class="kpi {% if me_error.is_empty() %}kpi-primary{% else %}kpi-danger{% endif %}">
+    <div class="kpi-label">{% call icons::icon("send") %}Бот</div>
+    {% if me_error.is_empty() %}
+    <div class="kpi-value adm-kpi-text">{{ me_name }}</div>
+    <div class="kpi-sub">{{ me_username }} · ID <span class="mono">{{ me_id }}</span></div>
+    {% else %}
+    <div class="kpi-value adm-kpi-text">{{ me_username }}</div>
+    <div class="kpi-sub text-danger">{{ me_error }}</div>
+    {% endif %}
+  </div>
+  <div class="kpi kpi-secondary">
+    <div class="kpi-label">{% call icons::icon("activity") %}Режим</div>
+    <div class="kpi-value adm-kpi-text">{% if webhook_mode %}Webhook{% else %}Long polling{% endif %}</div>
+    <div class="kpi-sub">{% if webhook_mode %}Telegram присылает обновления на сайт{% else %}бот сам забирает обновления (getUpdates){% endif %}</div>
+  </div>
+  <div class="kpi {% if !webhook_last_error.is_empty() %}kpi-warn{% endif %}">
+    <div class="kpi-label">{% call icons::icon("link") %}getWebhookInfo</div>
+    {% if !webhook_error.is_empty() %}
+    <div class="kpi-value adm-kpi-text muted-value">нет данных</div>
+    <div class="kpi-sub">{{ webhook_error }}</div>
+    {% else %}
+    <div class="kpi-value adm-kpi-text">{% if webhook_url.is_empty() %}не задан{% else %}задан{% endif %}</div>
+    <div class="kpi-sub">{% if !webhook_url.is_empty() %}<span class="mono adm-break">{{ webhook_url }}</span> · {% endif %}в очереди: {{ webhook_pending }}</div>
+    {% endif %}
+  </div>
+</div>
+{% if !webhook_last_error.is_empty() %}
+<div class="callout callout-warn adm-gap">{% call icons::icon("alert") %}<div><strong>Последняя ошибка доставки webhook:</strong> {{ webhook_last_error }}</div></div>
+{% endif %}
+{% if maintenance %}
+<div class="callout callout-warn adm-gap">{% call icons::icon("settings") %}<div><strong>Включён режим обслуживания:</strong> бот отвечает текстом об обслуживании. Выключается в <a href="/admin/settings">настройках</a>.</div></div>
+{% endif %}
+
+<section class="card adm-section" id="broadcast">
+  <div class="card-header"><h2 class="card-title">{% call icons::icon("send") %}Рассылка</h2></div>
+  <div class="grid grid-main adm-bc">
+    <form method="post" action="/admin/bot/broadcast" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="bc-text">Сообщение всем пользователям</label>
+        <textarea id="bc-text" name="text" rows="6" required maxlength="{{ message_max }}" placeholder="Новости сервиса, обновление приложения, акция…"></textarea>
+        <p class="hint">Обычный текст до {{ message_max }} символов; переносы строк сохраняются. Перед отправкой покажем, как увидит пользователь.</p>
+      </div>
+      <button class="btn btn-secondary" type="submit">{% call icons::icon("eye") %}Предпросмотр и отправка</button>
+    </form>
+    <div>
+      <h3 class="adm-subhead">История</h3>
+      {% if broadcasts.is_empty() %}
+        <p class="muted small">Рассылок ещё не было.</p>
+      {% else %}
+      <ul class="adm-bc-list">
+        {% for b in broadcasts %}
+        <li>
+          <div class="adm-bc-top">
+            <span class="mono small">№{{ b.id }}</span>
+            {% call ui::badge(b.status, b.status_class) %}
+            <span class="muted small">{{ b.date }} · {{ b.author }}</span>
+          </div>
+          <p class="adm-bc-text">{{ b.preview }}</p>
+          <div class="adm-bc-progress">
+            <progress class="meter" max="100" value="{{ b.percent }}" aria-label="Прогресс рассылки №{{ b.id }}">{{ b.percent }}</progress>
+            <span class="small">{{ b.progress }}{% if b.failed > 0 %} · не доставлено: {{ b.failed }}{% endif %}</span>
+            {% if b.active %}
+            <form method="post" action="/admin/bot/broadcast/{{ b.id }}/cancel" class="inline-form">{% call ui::csrf(ctx) %}<button class="btn btn-ghost btn-xs btn-danger-text" type="submit">Отменить</button></form>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="grid grid-2 adm-section">
+  <section class="card" id="commands">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("terminal") %}Команды</h2></div>
+    {% if !commands_error.is_empty() %}
+    <div class="callout callout-warn adm-gap">{% call icons::icon("alert") %}<div>Не удалось получить команды: {{ commands_error }}</div></div>
+    {% else if !commands_note.is_empty() %}
+    <div class="callout callout-info adm-gap">{% call icons::icon("info") %}<div>{{ commands_note }}</div></div>
+    {% endif %}
+    <form method="post" action="/admin/bot/commands" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="cmds">По одной на строку: /команда — описание</label>
+        <textarea id="cmds" name="commands" class="code" rows="10" spellcheck="false">{{ commands }}</textarea>
+        <p class="hint">Команды без описания в меню не попадают. /menu и /admin работают, даже если их нет в списке.</p>
+      </div>
+      <div class="row">
+        <button class="btn btn-secondary btn-sm" type="submit">{% call icons::icon("check") %}Сохранить в Telegram</button>
+        <button class="btn btn-ghost btn-sm" type="submit" name="reset" value="1">{% call icons::icon("refresh") %}Стандартный список</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="texts">
+    <div class="card-header"><h2 class="card-title">{% call icons::icon("message") %}Тексты</h2></div>
+    <form method="post" action="/admin/bot/texts" class="adm-form">
+      {% call ui::csrf(ctx) %}
+      <div class="field">
+        <label for="t-welcome">Приветствие (/start)</label>
+        <textarea id="t-welcome" name="welcome_text" rows="4" required maxlength="3500">{{ welcome_text }}</textarea>
+      </div>
+      <div class="field">
+        <label for="t-help">Помощь (/help)</label>
+        <textarea id="t-help" name="help_text" rows="4" required maxlength="3500">{{ help_text }}</textarea>
+      </div>
+      <details class="adm-more">
+        <summary>Условия, оплата, обслуживание</summary>
+        <div class="field">
+          <label for="t-terms">Условия использования (/terms)</label>
+          <textarea id="t-terms" name="terms_text" rows="5" required maxlength="3500">{{ terms_text }}</textarea>
+        </div>
+        <div class="field">
+          <label for="t-pay">Вопросы по оплате (/paysupport)</label>
+          <textarea id="t-pay" name="paysupport_text" rows="3" required maxlength="3500">{{ paysupport_text }}</textarea>
+        </div>
+        <div class="field">
+          <label for="t-maint">Режим обслуживания</label>
+          <textarea id="t-maint" name="maintenance_text" rows="3" required maxlength="3500">{{ maintenance_text }}</textarea>
+        </div>
+      </details>
+      <p class="hint">Обычный текст: разметка не поддерживается, всё будет показано как написано. /terms и /paysupport требует Telegram для оплаты звёздами.</p>
+      <button class="btn btn-secondary btn-sm" type="submit">{% call icons::icon("check") %}Сохранить тексты</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

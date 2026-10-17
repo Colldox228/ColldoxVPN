@@ -1,0 +1,32 @@
+{% extends "admin/layout.html" %}
+{% import "partials/icons.html" as icons %}
+{% import "partials/ui.html" as ui %}
+{% block title %}Подтверждение{% endblock %}
+{% block crumbs %}<a href="/admin">Админка</a><span class="sep">/</span><span>Подтверждение действия</span>{% endblock %}
+{% block content %}
+<section class="adm-narrow">
+  <div class="card adm-confirm{% if c.danger %} adm-confirm-danger{% endif %}">
+    <div class="adm-confirm-icon">{% if c.danger %}{% call icons::icon("alert") %}{% else %}{% call icons::icon("info") %}{% endif %}</div>
+    <h1 class="adm-confirm-title">{{ c.title }}</h1>
+    {% if !c.lead.is_empty() %}<p class="adm-confirm-lead">{{ c.lead }}</p>{% endif %}
+    {% if !c.facts.is_empty() %}
+    <dl class="adm-facts">
+      {% for (k, v) in c.facts %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+    </dl>
+    {% endif %}
+    {% if !c.preview.is_empty() %}
+    <div class="adm-preview">
+      <div class="adm-preview-label">{% call icons::icon("message") %}Так увидит пользователь</div>
+      <div class="adm-preview-text">{{ c.preview }}</div>
+    </div>
+    {% endif %}
+    <form method="post" action="{{ c.action }}" class="adm-confirm-actions">
+      {% call ui::csrf(ctx) %}
+      <input type="hidden" name="confirm" value="1">
+      {% for (k, v) in c.fields %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button class="btn {% if c.danger %}btn-danger{% else %}btn-primary{% endif %}" type="submit">{% call icons::icon("check") %}{{ c.button }}</button>
+      <a class="btn btn-ghost" href="{{ c.back }}">Отмена</a>
+    </form>
+  </div>
+</section>
+{% endblock %}
